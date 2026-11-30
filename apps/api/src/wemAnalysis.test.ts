@@ -39,7 +39,7 @@ ok('total cost includes time without a code', A.totals.cost === 170 + 30 + 15 + 
 ok('top lists leave out downtime', A.topLost[0] === 'SAS-SKR-ST05' && !A.topLost.includes('OGL-PRZ-01') && A.topSlow[0] === 'SAS-SKR-ST05', [A.topLost, A.topSlow]);
 ok('weekly trend: Monday of the week', A.weeks.length === 1 && A.weeks[0].week === '2026-10-26' && A.codeWeeks['SAS-SKR-ST05'][0].pieces === 8, A.weeks);
 ok('week in Polish time', weekOf('2026-11-01T23:30:00Z') === '2026-11-02' && weekOf('2026-11-01T22:30:00Z') === '2026-10-26');
-ok('product path not complete', A.products.find((p) => p.product === 'Sash')!.complete === false && A.products.find((p) => p.product === 'Sash')!.missing.length === 22 && A.products.find((p) => p.product === 'Sash')!.minutesPerUnit === null, A.products.find((p) => p.product === 'Sash'));
+ok('product path not complete', A.products.find((p) => p.product === 'Sash')!.complete === false && A.products.find((p) => p.product === 'Sash')!.missing.length === 23 && A.products.find((p) => p.product === 'Sash')!.minutesPerUnit === null, A.products.find((p) => p.product === 'Sash'));
 ok('no costs without the rates right', analyse(entries, tasks, cat, () => 99, false).codes.every((c) => c.cost === null && c.costPerPiece === null) && analyse(entries, tasks, cat, () => 99, false).totals.cost === null);
 
 // A whole Casement path measured: 1 minute per piece on each code, 1 zł per piece → one unit

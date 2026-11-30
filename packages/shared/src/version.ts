@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.93.0';
+export const APP_VERSION = '1.93.1';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.93.1', date: '2026-11-30', changes: [
+    'Production time ▸ WEM task catalogue: three more tasks — szlifowanie listew per product (SAS-KPL-SK14, CAS-KPL-SK14, DRZ-KPL-SK14; Składalnia, Szlifiernia, × quantity), and once per order, not planned: magazyn składalnia (OGL-MAG-01) and rozładunek (OGL-ROZ-01). Needs migration 0124. A WEM order gets them when it is saved again.',
+  ] },
   { version: '1.93.0', date: '2026-11-24', changes: [
     'Labels: Acemark labels from a Logikal “Zlecenie warsztatowe” PDF (Z-455, Z-460 …) — each Pozycja’s outer size (Wielkość) and quantity (Liczba) is read, and the job line is the Obiekt (Z.455 - OK PL203078 - …). There are no references in this printout: type them in if needed.',
     'Labels: copies per line — a new Copies column sets how many labels each line prints (1–8, 2 by default), e.g. 3 for some items and 1 for others. “Copies (all lines)” still sets every line at once; the button shows the real total of labels and sheets.',

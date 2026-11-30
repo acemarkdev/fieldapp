@@ -7,7 +7,7 @@ const ok = (name: string, cond: boolean, got?: unknown) => { if (!cond) { fail++
 
 // The catalogue file
 const cat = parseCatalog(WEM_CATALOG_CSV);
-ok('catalogue: all 89 codes read', cat.length === 89, cat.length);
+ok('catalogue: all 94 codes read', cat.length === 94, cat.length);
 const by = (c: string) => cat.find((r) => r.code === c)!;
 ok('catalogue: rules from "Ilość planowana" and "Materiał"', by('SAS-SKR-ST01').qty_rule === 'sash' && by('SAS-SKR-ST01').timber_only && !by('SAS-SKR-ST03').timber_only && by('SAS-BOX-SB01').qty_rule === 'product'
   && by('DOD-HRN-01').qty_rule === 'horns' && by('DOD-NAW-02').qty_rule === 'vents' && by('DOD-RES-01').qty_rule === 'restrictors' && by('OGL-PRZ-01').qty_rule === 'none' && by('OGL-PRZ-01').product === null);
@@ -28,13 +28,15 @@ ok('order: needs a number, a product and whole quantities', !orderFields({ posit
 if (f.ok) {
   const t = planTasks(f.order_ref, f.positions, cat), q = (code: string, pos: string) => t.find((x) => x.code === code && x.position === pos);
   // the workbook's "Import do aplikacji" sheet has 85 task rows for this order
-  ok('plan: 85 tasks, as in the workbook', t.length === 85, t.length);
+  // the workbook's 85 tasks, plus szlifowanie listew (SK14) for each of the 3 positions and magazyn składalnia + rozładunek once (migration 0124)
+  ok('plan: 90 tasks — the workbook’s 85 + SK14 per position + 2 general', t.length === 90, t.length);
+  ok('plan: szlifowanie listew per position, × quantity', t.filter((x) => /-KPL-SK14$/.test(x.code)).length === 3 && t.filter((x) => /-KPL-SK14$/.test(x.code)).every((x) => x.planned_qty !== null && x.station === 'Szlifiernia'));
   ok('plan: kantówka skips ST01/ST02, tarcica keeps them', !q('SAS-SKR-ST01', '1') && !q('SAS-SKR-ST02', '1') && !!q('CAS-RAM-ST01', '2') && !!q('CAS-SKR-ST02', '2') && !q('DRZ-RAM-ST01', '3'));
   ok('plan: sash rows × sashes, others × quantity', q('SAS-SKR-ST05', '1')?.planned_qty === 8 && q('SAS-BOX-SB01', '1')?.planned_qty === 4 && q('SAS-KPL-SK13', '1')?.planned_qty === 4 && q('CAS-SKR-ST05', '2')?.planned_qty === 3);
   ok('plan: add-ons per unit, none at 0', q('DOD-HRN-01', '1')?.planned_qty === 8 && q('DOD-NAW-01', '1')?.planned_qty === 4 && q('DOD-NAW-02', '2')?.planned_qty === 3 && q('DOD-RES-01', '1')?.planned_qty === 8 && !q('DOD-HRN-01', '2') && !q('DOD-NAW-01', '3'));
-  ok('plan: downtime and other once, at the end', t[t.length - 2].code === 'OGL-PRZ-01' && t[t.length - 1].code === 'OGL-INN-01' && t[t.length - 1].position === '' && t[t.length - 1].planned_qty === null);
+  ok('plan: downtime and other once, at the end', t.slice(-4).map((x) => x.code).join(' ') === 'OGL-PRZ-01 OGL-INN-01 OGL-MAG-01 OGL-ROZ-01' && t[t.length - 1].position === '' && t[t.length - 1].planned_qty === null);
   const s = q('SAS-SKR-ST05', '1')!;
-  ok('plan: names for the phone and the export', s.name === 'Poz. 1 · SAS-SKR-ST05 · Sash | Skrzydło sash | czopowanie' && s.export_name === 'WEM-2026-001_1_SAS-SKR-ST05' && s.station === 'Czopiarka' && t[t.length - 1].export_name === 'WEM-2026-001_OGL-INN-01', s);
+  ok('plan: names for the phone and the export', s.name === 'Poz. 1 · SAS-SKR-ST05 · Sash | Skrzydło sash | czopowanie' && s.export_name === 'WEM-2026-001_1_SAS-SKR-ST05' && s.station === 'Czopiarka' && t[t.length - 1].export_name === 'WEM-2026-001_OGL-ROZ-01', s);
   ok('plan: a switched-off code is left out', planTasks('A', f.positions, cat.map((r) => (r.code === 'SAS-SKR-ST05' ? { ...r, active: false } : r))).every((x) => x.code !== 'SAS-SKR-ST05'));
 }
 
