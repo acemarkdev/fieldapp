@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.94.0';
+export const APP_VERSION = '1.95.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.95.0', date: '2026-11-30', changes: [
+    'Production time ▸ Reporting level (Acemark and WEM): logged time against the time available, per worker and month. Available = working days (Monday–Friday without Polish public holidays) × hours per day (8, a setting for the production manager and admin), from the day the worker’s account was made and this month up to today. The team bar per month splits it into time on Z jobs (what reaches Job costs; WEM: on orders), logged but not on a job, and not reported; each worker × month shows the % in green / amber / red, and a click gives the split and the working days without an entry, with a link to the entries.',
+  ] },
   { version: '1.94.0', date: '2026-11-30', changes: [
     'Production time ▸ WEM task catalogue: “+ New code” adds a task code from the app — code (PRODUKT-ELEMENT-CZYNNOŚĆ, with the next free number suggested), how it is planned (once per order, × quantity, × sashes, or per add-on), product, department, element, activity, workstation and unit. A code planned once per order has no product; one planned per product needs Sash, Casement or Drzwi. WEM orders get the new code when they are saved again.',
   ] },

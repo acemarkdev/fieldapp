@@ -29,6 +29,7 @@ import { previewZLinks, applyZLinks } from './mondayOrders';
 import { previewEnquiries, applyEnquiries } from './mondayEnquiries';
 import { colReady } from './schemaReady';
 import { wemReady, listCatalog as listWemCatalog, importCatalog as importWemCatalog, updateCatalogRow as updateWemCatalogRow, addCatalogRow as addWemCatalogRow, listOrders as listWemOrders, saveOrder as saveWemOrder, setOrderTasksActive as setWemOrderActive } from './wemTasks';
+import { reportingLevel as prodReportingLevel, setHoursPerDay as setProdHoursPerDay } from './prodReporting';
 import { analyse as analyseWem, wemExportRows, WEM_EXPORT_HEAD } from './wemAnalysis';
 import { orderPapers, latestQuotes, addDoc, deleteDoc, addQuote, updateQuote, deleteQuote, syncOrder as syncOrderFromQuotes, papersReady } from './finOrderPapers';
 import { listCustomers as listOrderCustomers, createCustomer, updateCustomer, customersReady, COUNTRIES, countryCode, splitOrderRef, buildOrderRef, peekOrderNumber, takeOrderNumber, setNextOrderNumber, codeTaken } from './finCustomers';
@@ -924,6 +925,20 @@ const server = createServer(async (req, res) => {
             workers, seeRates, defaultRate: seeRates ? defaultRate : null, today: todayPL(),
             running: all.filter((e: any) => !e.ended_at), now: new Date().toISOString(), canSeeLog: ctx.role === 'admin',
             company, companies: ctx.role === 'admin' ? PROD_COMPANIES : PROD_COMPANIES.filter((c) => c.key === company), wemReady: company === 'wem' ? await wemReady() : false }); return;
+        }
+        // Reporting level: logged time against the available time (working days × hours per day), per worker and month
+        if (a === 'reporting' && !id && req.method === 'GET') {
+          const ym = (v: string | null) => (/^\d{4}-\d{2}$/.test(v ?? '') ? v! : null);
+          const now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          const d6 = new Date(now.getFullYear(), now.getMonth() - 5, 1), def = `${d6.getFullYear()}-${String(d6.getMonth() + 1).padStart(2, '0')}`;
+          let from = ym(url.searchParams.get('from')) ?? def, to = ym(url.searchParams.get('to')) ?? cur; if (from > to) [from, to] = [to, from];
+          send(res, 200, await prodReportingLevel(ctx.tenant_id, company, from, to)); return;
+        }
+        if (a === 'reporting' && id === 'settings' && req.method === 'PUT') {
+          if (!can(ctx.role, 'time.rates')) { send(res, 403, { error: 'Only the production manager or an admin can change this.' }); return; }
+          const r = await setProdHoursPerDay((await readJson(req)).hoursPerDay);
+          if (!r.ok) { send(res, r.status, { error: r.error }); return; }
+          audit(ctx, 'prod.reporting.settings', null, null, `Production reporting: ${r.hoursPerDay} h per working day`); send(res, 200, r); return;
         }
         // WEM: the task catalogue and orders that generate tasks (migration 0114)
         if (a === 'wem') {
@@ -8089,7 +8104,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     var cur0=document.getElementById('pv_co');
     if(cos.length>1&&cur0){ if(cur0.value!==cur)cur0.value=cur; }   // the live reload every 20 s keeps an open switch as it is
     else if(cos.length>1){ t.innerHTML=esc(TR('Production time'))+' <select id="pv_co" class="tinput" style="font-size:16px;font-weight:800;margin-left:8px;vertical-align:middle">'+cos.map(function(c){ return '<option value="'+c.key+'"'+(c.key===cur?' selected':'')+'>'+esc(c.name)+'</option>'; }).join('')+'</select>';
-      document.getElementById('pv_co').onchange=function(){ PV.company=this.value; PV.sel={}; PV.esel={}; PVW.orders=null; PVW.catalog=null; PVA.d=null; PV.job=''; PV.worker=''; loadProd(); }; }
+      document.getElementById('pv_co').onchange=function(){ PV.company=this.value; PV.sel={}; PV.esel={}; PVW.orders=null; PVW.catalog=null; PVA.d=null; PVR.d=null; PVR.sel=null; PV.job=''; PV.worker=''; loadProd(); }; }
     else t.textContent=TR('Production time')+' \u2014 '+name;
     if(cur==='wem')document.getElementById('pv_sub').textContent=TR('WEM: tasks per job from the WEM task file; workers of WEM start and stop them in the FitAWindow app. WEM hours are kept apart — they are not added to Acemark Job costs.');
   }
@@ -8115,6 +8130,69 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     try{ var r=await api('/api/production/wem/'+what); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not load'); PVW[what]=x[what]; }
     catch(e){ var b=document.getElementById('pv_wem'); if(b)b.innerHTML='<div class="empty">'+esc(TR(e.message||'Could not load'))+'</div>'; return false; }
     return true;
+  }
+  // ---- Reporting level: logged time against the available time, per worker and month ----
+  var PVR={from:null,to:null,d:null,key:'',sel:null};
+  function pvrYm(d){ return d.getFullYear()+'-'+(d.getMonth()<9?'0':'')+(d.getMonth()+1); }
+  function pvrMonth(ym){ return new Date(+ym.slice(0,4),+ym.slice(5,7)-1,1).toLocaleDateString(myLang==='pl'?'pl-PL':'en-GB',{month:'short',year:'2-digit'}); }
+  function pvrBg(p){ return p==null?'':p>=90?'#dcfce7':p>=70?'#fef3c7':'#fee2e2'; }
+  function pvrHr(h){ return pvNum(Math.round(h)); }
+  async function pvRep(force){
+    var box=document.getElementById('pv_rep'); if(!box)return;
+    if(!PVR.from){ var n=new Date(); PVR.to=pvrYm(n); PVR.from=pvrYm(new Date(n.getFullYear(),n.getMonth()-5,1)); }
+    var key=PVR.from+'|'+PVR.to+'|'+(PV.company||'');
+    if(force||!PVR.d||PVR.key!==key){
+      box.innerHTML='<div class="empty">'+esc(TR('Loading…'))+'</div>';
+      try{ var r=await api('/api/production/reporting?from='+PVR.from+'&to='+PVR.to); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not load'); PVR.d=x; PVR.key=key; }
+      catch(e){ box.innerHTML='<div class="empty">'+esc(TR(e.message||'Could not load'))+'</div>'; return; }
+      box=document.getElementById('pv_rep'); if(!box)return;
+    }
+    pvRepDraw(box);
+  }
+  function pvRepDraw(box){
+    var d=PVR.d, wem=PV.d&&PV.d.company==='wem', canSet=PV.d&&PV.d.seeRates!==false, onLabel=TR(wem?'On orders':'On Z jobs');
+    var h='<div class="chips" style="gap:8px;flex-wrap:wrap;margin:0 0 10px;align-items:center">'
+      +'<span style="display:flex;gap:6px;align-items:center"><span class="sub" style="margin:0">'+esc(TR('From month'))+'</span><input type="month" id="pvr_from" class="tinput" value="'+av(PVR.from)+'"><span class="sub" style="margin:0">'+esc(TR('to'))+'</span><input type="month" id="pvr_to" class="tinput" value="'+av(PVR.to)+'"></span>'
+      +'<span style="display:flex;gap:4px">'+[['6','Last 6 months'],['y','This year'],['12','Last 12 months']].map(function(q){ return '<button class="pobtn" data-pvrq="'+q[0]+'" style="padding:6px 10px;font-size:12px">'+esc(TR(q[1]))+'</button>'; }).join('')+'</span>'
+      +'<span style="margin-left:auto;display:flex;gap:6px;align-items:center"><span class="sub" style="margin:0">'+esc(TR('Hours per working day'))+'</span>'
+      +(canSet?'<input id="pvr_hpd" class="tinput" inputmode="decimal" style="width:60px;text-align:right" value="'+av(pvNum(d.hoursPerDay))+'"><button class="pobtn" id="pvr_hsave" style="padding:6px 10px;font-size:12px">'+esc(TR('Save'))+'</button>':'<b>'+esc(pvNum(d.hoursPerDay))+'</b>')+'</span></div>';
+    h+='<p class="sub" style="margin:0 0 12px">'+esc(T('Available time = working days (Monday–Friday without Polish public holidays) × {0} h — e.g. {1} h in a month of 21 working days; from the day the worker’s account was made, and this month up to today. Leave and sick days are not known: they show as not reported (see the days without an entry).',pvNum(d.hoursPerDay),pvNum(Math.round(d.hoursPerDay*21))))+'</p>';
+    // the team, month by month: on jobs / not on a job / not reported, as a share of the available time
+    h+='<div class="card2" style="padding:12px 16px;margin:0 0 12px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 8px"><div style="font-size:11px;font-weight:800;color:#9a97ad;letter-spacing:.5px">'+esc(TR('TEAM — SHARE OF THE AVAILABLE TIME'))+'</div>'
+      +'<div class="sub" style="margin:0;display:flex;gap:12px">'+[['#16a34a',onLabel],['#f59e0b',TR('Logged, not on a job')],['#e5e3ee',TR('Not reported')]].map(function(l){ return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+l[0]+';margin-right:4px;vertical-align:-1px"></span>'+esc(l[1])+'</span>'; }).join('')+'</div></div>'
+      +'<div style="display:flex;gap:10px;align-items:flex-end;overflow-x:auto">'+d.months.map(function(m){ var t=d.totals[m], av0=t.available||0, pc=function(v){ return av0?Math.min(100,v/av0*100):0; };
+        return '<div style="flex:1;min-width:64px;text-align:center"><div style="font-weight:800;font-size:15px">'+(t.pct==null?'—':t.pct+'%')+'</div><div style="height:120px;display:flex;flex-direction:column-reverse;background:#e5e3ee;border-radius:6px;overflow:hidden;margin:4px 0" title="'+av(T('{0} h logged of {1} h available',pvrHr(t.logged),pvrHr(t.available)))+'">'
+          +'<div style="height:'+pc(t.onJobs)+'%;background:#16a34a"></div><div style="height:'+pc(t.offJobs)+'%;background:#f59e0b"></div></div><div class="sub" style="margin:0">'+esc(pvrMonth(m))+'</div><div class="sub" style="margin:0;font-size:11px">'+esc(pvrHr(t.logged)+' / '+pvrHr(t.available)+' h')+'</div></div>'; }).join('')+'</div></div>';
+    // worker × month
+    h+='<div class="card2" style="overflow:auto"><table class="fjl"><thead><tr><th>'+esc(TR('WORKER'))+'</th>'+d.months.map(function(m){ return '<th style="text-align:center">'+esc(pvrMonth(m).toUpperCase())+'</th>'; }).join('')+'</tr></thead><tbody>'
+      +(d.workers.map(function(w){ return '<tr><td style="font-weight:700;white-space:nowrap'+(w.active?'':';color:#9a97ad')+'">'+esc(w.name)+'</td>'+d.months.map(function(m){ var c=w.cells[m];
+          if(!c)return '<td></td>';
+          var on=PVR.sel&&PVR.sel.w===w.id&&PVR.sel.m===m;
+          return '<td data-pvrc="'+av(w.id)+'|'+m+'" style="text-align:center;cursor:pointer;background:'+pvrBg(c.pct)+(on?';outline:2px solid #6d5bd0;outline-offset:-2px':'')+'"><div style="font-weight:800">'+(c.pct==null?'—':c.pct+'%')+'</div><div class="sub" style="margin:0;font-size:11px">'+esc(pvrHr(c.logged)+' / '+pvrHr(c.available)+' h')+'</div></td>'; }).join('')+'</tr>'; }).join('')
+        ||'<tr><td colspan="'+(d.months.length+1)+'" class="sub" style="padding:14px">'+esc(TR('No production workers in this period.'))+'</td></tr>')
+      +'<tr style="border-top:2px solid var(--line)"><td style="font-weight:800">'+esc(TR('Team'))+'</td>'+d.months.map(function(m){ var t=d.totals[m]; return '<td style="text-align:center;font-weight:800;background:'+pvrBg(t.pct)+'">'+(t.pct==null?'—':t.pct+'%')+'<div class="sub" style="margin:0;font-size:11px;font-weight:400">'+esc(pvrHr(t.logged)+' / '+pvrHr(t.available)+' h')+'</div></td>'; }).join('')+'</tr>'
+      +'</tbody></table></div><div class="sub" style="margin:6px 0 12px">'+esc(TR('Green 90% and more · amber 70–90% · red under 70%. Click a month to see the split and the days without an entry.'))+'</div>';
+    // one worker, one month
+    if(PVR.sel){ var w=d.workers.filter(function(x){ return x.id===PVR.sel.w; })[0], c=w&&w.cells[PVR.sel.m];
+      if(c){ var row=function(l,v,col){ return '<tr><td>'+esc(TR(l))+'</td><td class="r" style="font-weight:700'+(col?';color:'+col:'')+'">'+v+'</td></tr>'; };
+        var dayL=function(x){ var t=new Date(x+'T12:00:00'); return t.toLocaleDateString(myLang==='pl'?'pl-PL':'en-GB',{weekday:'short',day:'numeric',month:'numeric'}); };
+        h+='<div class="card2" id="pvr_detail" style="padding:12px 16px;margin:0 0 30px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>'+esc(w.name+' · '+pvrMonth(PVR.sel.m))+'</b><span style="display:flex;gap:8px"><button class="pobtn" id="pvr_entries">'+esc(TR('Show the entries'))+'</button><a class="codelink" id="pvr_close">'+esc(TR('close'))+'</a></span></div>'
+          +'<div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:8px"><table class="fjl" style="width:auto;min-width:300px"><tbody>'
+          +row('Available',esc(T('{0} days × {1} h = {2} h',c.days,pvNum(d.hoursPerDay),pvH(c.available))))
+          +row('Logged',esc(pvH(c.logged)+' h · '+(c.pct==null?'—':c.pct+'%')))+row(wem?'On orders':'On Z jobs (in Job costs)',esc(pvH(c.onJobs)+' h'),'#15803d')
+          +row('Logged, not on a job',esc(pvH(c.offJobs)+' h'),c.offJobs>0?'#b45309':'')+row('Not reported',esc(pvH(c.missing)+' h'),c.missing>0?'#b42318':'')+'</tbody></table>'
+          +'<div style="flex:1;min-width:260px"><div style="font-size:11px;font-weight:800;color:#9a97ad;letter-spacing:.5px;margin:0 0 6px">'+esc(T('WORKING DAYS WITHOUT AN ENTRY ({0})',c.noEntryDays.length))+'</div>'
+          +(c.noEntryDays.length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+c.noEntryDays.map(function(x){ return '<span class="pill" style="background:#fee2e2;color:#b42318">'+esc(dayL(x))+'</span>'; }).join('')+'</div>':'<div class="sub" style="margin:0">'+esc(TR('Something was logged on every working day.'))+'</div>')+'</div></div></div>'; } }
+    box.innerHTML=h;
+    var g=function(id){ return document.getElementById(id); };
+    var set=function(a,b){ if(!a||!b)return; if(a>b){ var x=a; a=b; b=x; } PVR.from=a; PVR.to=b; PVR.sel=null; pvRep(true); };
+    g('pvr_from').onchange=function(){ set(this.value,PVR.to); }; g('pvr_to').onchange=function(){ set(PVR.from,this.value); };
+    box.querySelectorAll('[data-pvrq]').forEach(function(b){ b.onclick=function(){ var n=new Date(), q=b.getAttribute('data-pvrq');
+      set(q==='y'?n.getFullYear()+'-01':pvrYm(new Date(n.getFullYear(),n.getMonth()-(q==='12'?11:5),1)),pvrYm(n)); }; });
+    if(g('pvr_hsave'))g('pvr_hsave').onclick=async function(){ try{ var r=await api('/api/production/reporting/settings',{method:'PUT',body:JSON.stringify({hoursPerDay:g('pvr_hpd').value})}); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save'); tShow('Saved'); pvRep(true); }catch(e){ fAlert(e.message||'Could not save'); } };
+    box.querySelectorAll('[data-pvrc]').forEach(function(td){ td.onclick=function(){ var p=td.getAttribute('data-pvrc').split('|'); PVR.sel={w:p[0],m:p[1]}; pvRepDraw(box); var el=g('pvr_detail'); if(el)el.scrollIntoView({behavior:'smooth',block:'nearest'}); }; });
+    if(g('pvr_close'))g('pvr_close').onclick=function(){ PVR.sel=null; pvRepDraw(box); };
+    if(g('pvr_entries'))g('pvr_entries').onclick=function(){ var m=PVR.sel.m, last=new Date(+m.slice(0,4),+m.slice(5,7),0); PV.from=m+'-01'; PV.to=pvYmd(last); PV.worker=PVR.sel.w; PV.job=''; PV.tab='entries'; loadProd(); };
   }
   // ---- WEM analysis: per task code (minutes per type, pieces, % lost, cost per piece), groups, products, weekly trend ----
   var PVA={from:null,to:null,group:'code',code:'',d:null,key:''};
@@ -8337,7 +8415,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     keep.forEach(function(k){ k[0].scrollTop=k[1]; }); window.scrollTo(0,wy); box.style.minHeight='';
   }
   function renderProdNow(){
-    var d=PV.d, money=d.seeRates!==false, wem=d.company==='wem'&&d.wemReady, chips=[['entries','Time entries'],['tasks','Tasks']].concat(wem?[['worders','WEM orders'],['wcat','Task catalogue'],['wan','WEM analysis']]:[]).concat(money?[['workers','Workers and rates']]:[]).concat(d.canSeeLog?[['log','Change log']]:[]);
+    var d=PV.d, money=d.seeRates!==false, wem=d.company==='wem'&&d.wemReady, chips=[['entries','Time entries'],['tasks','Tasks'],['rep','Reporting level']].concat(wem?[['worders','WEM orders'],['wcat','Task catalogue'],['wan','WEM analysis']]:[]).concat(money?[['workers','Workers and rates']]:[]).concat(d.canSeeLog?[['log','Change log']]:[]);
     if(!wem&&(PV.tab==='worders'||PV.tab==='wcat'))PV.tab='entries';
     if(!money&&PV.tab==='workers')PV.tab='entries';   // team leader: no rates
     document.getElementById('pv_run').innerHTML=pvRunningBox();
@@ -8365,6 +8443,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
         +'<button class="pobtn" id="pv_bclose" disabled>'+esc(TR('Close selected'))+'</button><button class="pobtn" id="pv_bopen" disabled>'+esc(TR('Reopen selected'))+'</button><button class="pobtn" id="pv_bdel" style="color:#b42318" disabled>'+esc(TR('Delete selected'))+'</button>'
         +'<span style="margin-left:auto;display:flex;gap:8px"><button class="pobtn" id="pv_imp">'+esc(TR('Import from Excel'))+'</button><button class="pobtn" id="pv_newt">'+esc(TR('+ Task'))+'</button></span></div><div id="pv_tl"></div>';
     }
+    if(PV.tab==='rep'){ h+='<div id="pv_rep"><div class="empty">'+esc(TR('Loading…'))+'</div></div>'; }
     if(PV.tab==='wan'){ h+='<div id="pv_wan"><div class="empty">'+esc(TR('Loading…'))+'</div></div>'; }
     if(PV.tab==='worders'||PV.tab==='wcat'){ h+='<div id="pv_wem"><div class="empty">'+esc(TR('Loading…'))+'</div></div>'; }
     if(PV.tab==='log'){ h+='<div id="pv_log"><div class="empty">'+esc(TR('Loading…'))+'</div></div>'; }
@@ -8409,7 +8488,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     pvESync();
     if(g('pv_tl'))pvTaskList();
     if(PV.tab==='log')pvLog();
-    if(PV.tab==='worders')pvWemOrders(); if(PV.tab==='wcat')pvWemCatalog(); if(PV.tab==='wan')pvWan();
+    if(PV.tab==='worders')pvWemOrders(); if(PV.tab==='wcat')pvWemCatalog(); if(PV.tab==='rep')pvRep(); if(PV.tab==='wan')pvWan();
     if(g('pv_newt'))g('pv_newt').onclick=pvNewTask;
     box.querySelectorAll('[data-pve]').forEach(function(a){ a.onclick=function(){ pvEdit(a.getAttribute('data-pve')); }; });
     box.querySelectorAll('[data-pvd]').forEach(function(a){ a.onclick=async function(){ if(!fConfirm('Delete this time entry?'))return; try{ var r=await api('/api/production/entries/'+encodeURIComponent(a.getAttribute('data-pvd')),{method:'DELETE'}); var x=await r.json(); if(!r.ok)throw new Error(x.error); }catch(e){ tShow(e.message||'Could not save'); } loadProd(); }; });
