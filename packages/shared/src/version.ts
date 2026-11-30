@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.96.0';
+export const APP_VERSION = '1.96.1';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.96.1', date: '2026-11-30', changes: [
+    'Performance ▸ UoR / IFRS: the hover texts of Revenue and Cost of trade goods now describe the setting in force (prepayments in the invoice month / when delivered / at the final invoice; trade purchases in their invoice month when there is no work in progress). The memo “material purchases (631) — left out” is no longer shown when materials are counted as the books do — those purchases are then in the result.',
+  ] },
   { version: '1.96.0', date: '2026-11-30', changes: [
     'Fin&Ops ▸ Performance: an ⓘ before every row (and on the table’s first heading) opens an explanation — where the numbers come from, how they are worked out, what to know, and where a click on a number leads. It follows the Result view (management sheet, production month, UoR, IFRS), names the department / category / channel / country of the row, and for the UoR rows shows the Books settings in force now.',
   ] },
