@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.95.0';
+export const APP_VERSION = '1.96.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.96.0', date: '2026-11-30', changes: [
+    'Fin&Ops ▸ Performance: an ⓘ before every row (and on the table’s first heading) opens an explanation — where the numbers come from, how they are worked out, what to know, and where a click on a number leads. It follows the Result view (management sheet, production month, UoR, IFRS), names the department / category / channel / country of the row, and for the UoR rows shows the Books settings in force now.',
+  ] },
   { version: '1.95.0', date: '2026-11-30', changes: [
     'Production time ▸ Reporting level (Acemark and WEM): logged time against the time available, per worker and month. Available = working days (Monday–Friday without Polish public holidays) × hours per day (8, a setting for the production manager and admin), from the day the worker’s account was made and this month up to today. The team bar per month splits it into time on Z jobs (what reaches Job costs; WEM: on orders), logged but not on a job, and not reported; each worker × month shows the % in green / amber / red, and a click gives the split and the working days without an entry, with a link to the entries.',
   ] },
