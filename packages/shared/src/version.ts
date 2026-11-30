@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.93.1';
+export const APP_VERSION = '1.94.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.94.0', date: '2026-11-30', changes: [
+    'Production time ▸ WEM task catalogue: “+ New code” adds a task code from the app — code (PRODUKT-ELEMENT-CZYNNOŚĆ, with the next free number suggested), how it is planned (once per order, × quantity, × sashes, or per add-on), product, department, element, activity, workstation and unit. A code planned once per order has no product; one planned per product needs Sash, Casement or Drzwi. WEM orders get the new code when they are saved again.',
+  ] },
   { version: '1.93.1', date: '2026-11-30', changes: [
     'Production time ▸ WEM task catalogue: three more tasks — szlifowanie listew per product (SAS-KPL-SK14, CAS-KPL-SK14, DRZ-KPL-SK14; Składalnia, Szlifiernia, × quantity), and once per order, not planned: magazyn składalnia (OGL-MAG-01) and rozładunek (OGL-ROZ-01). Needs migration 0124. A WEM order gets them when it is saved again.',
   ] },

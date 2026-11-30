@@ -1,5 +1,5 @@
 // Run: npx tsx apps/api/src/wemTasks.test.ts
-import { parseCatalog, qtyRuleOf, orderFields, planTasks } from './wemTasks';
+import { parseCatalog, qtyRuleOf, orderFields, planTasks, newCodeFields } from './wemTasks';
 import { WEM_CATALOG_CSV } from './wemCatalogSeed';
 
 let fail = 0;
@@ -38,6 +38,22 @@ if (f.ok) {
   const s = q('SAS-SKR-ST05', '1')!;
   ok('plan: names for the phone and the export', s.name === 'Poz. 1 · SAS-SKR-ST05 · Sash | Skrzydło sash | czopowanie' && s.export_name === 'WEM-2026-001_1_SAS-SKR-ST05' && s.station === 'Czopiarka' && t[t.length - 1].export_name === 'WEM-2026-001_OGL-ROZ-01', s);
   ok('plan: a switched-off code is left out', planTasks('A', f.positions, cat.map((r) => (r.code === 'SAS-SKR-ST05' ? { ...r, active: false } : r))).every((x) => x.code !== 'SAS-SKR-ST05'));
+}
+
+// A new code typed in the app
+{
+  const n = newCodeFields({ code: ' ogl-szl-01 ', activity: 'szlifowanie listewek', department: 'Ogólne', qty_rule: 'none', product: 'Sash', station: 'dowolne' });
+  ok('new code: once per order, upper case, never a product', n.ok && n.row.code === 'OGL-SZL-01' && n.row.qty_rule === 'none' && n.row.product === null && n.row.department === 'Ogólne' && !n.row.timber_only, n);
+  ok('new code: the format is checked', !newCodeFields({ code: 'SZL1', activity: 'x' }).ok && !newCodeFields({ code: 'OGL-SZL-1', activity: 'x' }).ok);
+  ok('new code: the activity is required', !newCodeFields({ code: 'OGL-SZL-01', activity: ' ' }).ok);
+  ok('new code: per product needs the product', !newCodeFields({ code: 'SAS-KPL-SK15', activity: 'x', qty_rule: 'product' }).ok);
+  const p = newCodeFields({ code: 'CAS-SKR-ST09', activity: 'x', qty_rule: 'sash', product: 'casement', timber_only: true });
+  ok('new code: per product, timber-only kept', p.ok && p.row.product === 'Casement' && p.row.timber_only, p);
+  const a = newCodeFields({ code: 'DOD-HRN-02', activity: 'x', qty_rule: 'horns' });
+  ok('new code: an add-on is a Dodatek', a.ok && a.row.product === 'Dodatek' && !a.row.timber_only, a);
+  // it is planned like the catalogue's own rows: once at the end, never per position
+  const plan = planTasks('W1', [{ pos: '1', product: 'Sash', qty: 2, sashes: 2, material: 'kantówka', horns: 0, vents: 0, restrictors: 0, size: null, note: null }], [...cat, { ...(n as any).row, sort: 999 }]);
+  ok('new once-per-order code: planned once, without a quantity', plan.filter((x) => x.code === 'OGL-SZL-01').length === 1 && plan.find((x) => x.code === 'OGL-SZL-01')!.planned_qty === null);
 }
 
 if (fail) { console.error(`\n${fail} FAIL`); process.exit(1); }

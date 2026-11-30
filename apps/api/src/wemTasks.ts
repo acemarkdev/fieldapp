@@ -133,6 +133,35 @@ export async function importCatalog(tenantId: string, text: string): Promise<Res
   const added = rows.filter((r) => !have.has(r.code)).length;
   return { ok: true, added, updated: rows.length - added };
 }
+// ---- a new code typed in the app -------------------------------------------------------------------------
+export const CODE_RE = /^[A-Z]{2,4}-[A-Z]{2,4}-[A-Z]{0,3}\d{2}$/;
+const RULES: QtyRule[] = ['product', 'sash', 'horns', 'vents', 'restrictors', 'none'];
+/** A new catalogue row from the form. Per product (× quantity, × sashes) needs Sash, Casement or Drzwi — the rows an
+ *  order position takes are the ones of its product; add-ons and "once per order" need no product. */
+export function newCodeFields(b: any): Result<{ row: Omit<CatalogRow, 'sort'> }> {
+  const code = clean(b?.code).toUpperCase(), activity = clean(b?.activity).slice(0, 160);
+  if (!CODE_RE.test(code)) return fail(400, 'The code looks wrong — PRODUKT-ELEMENT-CZYNNOŚĆ, e.g. OGL-SZL-01 or SAS-KPL-SK15.');
+  if (!activity) return fail(400, 'The activity needs a name.');
+  const qty_rule = RULES.includes(b?.qty_rule) ? b.qty_rule as QtyRule : 'none';
+  const prodIn = clean(b?.product), product = PRODUCTS.find((p) => p.toLowerCase() === prodIn.toLowerCase()) ?? (qty_rule !== 'none' && qty_rule !== 'product' && qty_rule !== 'sash' ? 'Dodatek' : null);
+  if ((qty_rule === 'product' || qty_rule === 'sash') && !PRODUCTS.includes(product ?? '')) return fail(400, 'A task planned per product needs the product: Sash, Casement or Drzwi.');
+  // once per order: no product — a row with a product is also planned for every position of that product
+  return { ok: true, row: { code, activity, qty_rule, product: qty_rule === 'none' ? null : product,
+    department: clean(b?.department).slice(0, 60) || null, element: clean(b?.element).slice(0, 80) || null, station: clean(b?.station).slice(0, 120) || null,
+    unit: clean(b?.unit).slice(0, 40) || null, timber_only: (qty_rule === 'product' || qty_rule === 'sash') && b?.timber_only === true, active: true } };
+}
+/** Add a code. It sorts after the last code with the same beginning (SAS-KPL-…, OGL-…), else at the end. */
+export async function addCatalogRow(tenantId: string, b: any): Promise<Result<{ id: string; code: string }>> {
+  const f = newCodeFields(b); if (!f.ok) return f;
+  const rows = await all<any>('prod_catalog', 'code,sort', tenantId, (q) => q.eq('company', 'wem'));
+  if (rows.some((r) => r.code === f.row.code)) return fail(409, `The code ${f.row.code} is already in the catalogue.`);
+  const head = f.row.code.split('-').slice(0, 2).join('-'), first = f.row.code.split('-')[0];
+  const near = rows.filter((r) => r.code.startsWith(head + '-')), group = near.length ? near : rows.filter((r) => r.code.startsWith(first + '-'));
+  const sort = (group.length ? Math.max(...group.map((r) => r.sort)) : Math.max(0, ...rows.map((r) => r.sort)) + 9) + 1;
+  const { data, error } = await db().from('prod_catalog').insert({ tenant_id: tenantId, company: 'wem', ...f.row, sort, updated_at: new Date().toISOString() }).select('id').single();
+  if (error) { if (/duplicate/i.test(error.message)) return fail(409, `The code ${f.row.code} is already in the catalogue.`); throw error; }
+  return { ok: true, id: data.id, code: f.row.code };
+}
 /** Change a code's names, workstation or unit, or switch it off. The code itself stays. */
 export async function updateCatalogRow(tenantId: string, id: string, b: any): Promise<Result> {
   const patch: Record<string, any> = { updated_at: new Date().toISOString() };

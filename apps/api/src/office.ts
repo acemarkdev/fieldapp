@@ -28,7 +28,7 @@ import { previewMondayJobs, applyMondayJobs, refreshJobGroups } from './mondayJo
 import { previewZLinks, applyZLinks } from './mondayOrders';
 import { previewEnquiries, applyEnquiries } from './mondayEnquiries';
 import { colReady } from './schemaReady';
-import { wemReady, listCatalog as listWemCatalog, importCatalog as importWemCatalog, updateCatalogRow as updateWemCatalogRow, listOrders as listWemOrders, saveOrder as saveWemOrder, setOrderTasksActive as setWemOrderActive } from './wemTasks';
+import { wemReady, listCatalog as listWemCatalog, importCatalog as importWemCatalog, updateCatalogRow as updateWemCatalogRow, addCatalogRow as addWemCatalogRow, listOrders as listWemOrders, saveOrder as saveWemOrder, setOrderTasksActive as setWemOrderActive } from './wemTasks';
 import { analyse as analyseWem, wemExportRows, WEM_EXPORT_HEAD } from './wemAnalysis';
 import { orderPapers, latestQuotes, addDoc, deleteDoc, addQuote, updateQuote, deleteQuote, syncOrder as syncOrderFromQuotes, papersReady } from './finOrderPapers';
 import { listCustomers as listOrderCustomers, createCustomer, updateCustomer, customersReady, COUNTRIES, countryCode, splitOrderRef, buildOrderRef, peekOrderNumber, takeOrderNumber, setNextOrderNumber, codeTaken } from './finCustomers';
@@ -931,6 +931,11 @@ const server = createServer(async (req, res) => {
           if (!(await wemReady())) { send(res, 409, { error: 'The WEM catalogue and orders need migration 0114 first.' }); return; }
           const oid = parts[5] ?? '', act = parts[6] ?? '';
           if (id === 'catalog' && !sub && req.method === 'GET') { send(res, 200, { catalog: await listWemCatalog(ctx.tenant_id) }); return; }
+          if (id === 'catalog' && !sub && req.method === 'POST') {
+            const r = await addWemCatalogRow(ctx.tenant_id, await readJson(req));
+            if (!r.ok) { send(res, r.status, { error: r.error }); return; }
+            audit(ctx, 'prod.wem.catalog', null, null, `Added the WEM task code ${r.code}`); send(res, 200, r); return;
+          }
           if (id === 'catalog' && sub === 'import' && req.method === 'POST') {
             const r = await importWemCatalog(ctx.tenant_id, String((await readJson(req)).text ?? ''));
             if (!r.ok) { send(res, r.status, { error: r.error }); return; }
@@ -8259,7 +8264,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     if(force||!PVW.catalog){ if(!(await pvWemLoad('catalog')))return; box=document.getElementById('pv_wem'); if(!box)return; }
     var q=PVW.cq.toLowerCase(), list=PVW.catalog.filter(function(c){ return !q||[c.code,c.department,c.product,c.element,c.activity,c.station].join(' ').toLowerCase().indexOf(q)>=0; });
     var h='<div class="chips" style="gap:8px;margin:0 0 10px;align-items:center"><input id="pvw_cq" class="tinput" style="min-width:260px;flex:1" placeholder="'+av(TR('Search: code, product, element, activity, workstation'))+'" value="'+av(PVW.cq)+'">'
-      +'<span class="sub" style="margin:0">'+esc(T('{0} codes',PVW.catalog.length))+'</span><span style="margin-left:auto"><button class="pobtn" id="pvw_cimp">'+esc(TR('Load catalogue file (CSV)'))+'</button><input type="file" id="pvw_cfile" accept=".csv,text/csv" style="display:none"></span></div>'
+      +'<span class="sub" style="margin:0">'+esc(T('{0} codes',PVW.catalog.length))+'</span><span style="margin-left:auto;display:flex;gap:8px"><button class="add" id="pvw_cnew">'+esc(TR('+ New code'))+'</button><button class="pobtn" id="pvw_cimp">'+esc(TR('Load catalogue file (CSV)'))+'</button><input type="file" id="pvw_cfile" accept=".csv,text/csv" style="display:none"></span></div>'
       +'<div class="sub" style="margin:0 0 8px">'+esc(TR('Codes never change — the analysis joins time by code. Names, workstations and units can be corrected (click a row); a code switched off is no longer put into new orders.'))+'</div>';
     h+='<div class="card2" style="overflow:auto"><table class="fjl"><thead><tr><th>'+esc(TR('CODE'))+'</th><th>'+esc(TR('DEPARTMENT'))+'</th><th>'+esc(TR('PRODUCT'))+'</th><th>'+esc(TR('ELEMENT'))+'</th><th>'+esc(TR('ACTIVITY'))+'</th><th>'+esc(TR('WORKSTATION'))+'</th><th>'+esc(TR('UNIT'))+'</th><th>'+esc(TR('PLANNED'))+'</th></tr></thead><tbody>'
       +list.map(function(c){ return '<tr class="g" data-pvwk="'+av(c.id)+'" style="cursor:pointer'+(c.active===false?';color:#9a97ad;text-decoration:line-through':'')+'"><td style="font-weight:700;white-space:nowrap">'+esc(c.code)+'</td><td>'+esc(c.department||'')+'</td><td>'+esc(c.product||'—')+'</td><td>'+esc(c.element||'')+'</td><td>'+esc(c.activity)+'</td><td>'+esc(c.station||'')+'</td><td>'+esc(c.unit||'')+'</td><td class="sub">'+esc(TR(PVW_RULE[c.qty_rule]||c.qty_rule))+(c.timber_only?' · '+esc(TR('tarcica only')):'')+'</td></tr>'; }).join('')
@@ -8271,6 +8276,44 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       try{ var r=await api('/api/production/wem/catalog/import',{method:'POST',body:JSON.stringify({text:String(rd.result||'')})}); var x=await r.json(); if(!r.ok)throw new Error(x.error); fAlert(T('Catalogue loaded: {0} new code(s), {1} updated.',x.added,x.updated)); pvWemCatalog(true); }
       catch(e){ fAlert(e.message||'Could not load the file'); } }; rd.readAsText(f,'utf-8'); };
     box.querySelectorAll('[data-pvwk]').forEach(function(tr){ tr.onclick=function(){ pvWemCodeEdit(PVW.catalog.filter(function(c){ return c.id===tr.getAttribute('data-pvwk'); })[0]); }; });
+    document.getElementById('pvw_cnew').onclick=pvWemCodeNew;
+  }
+  // A new code typed in the app: PRODUKT-ELEMENT-CZYNNOŚĆ. "Once per order" has no product (it is planned once, at the
+  // end of the order); per product needs Sash, Casement or Drzwi; add-ons are planned per unit of every position.
+  function pvWemCodeNew(){
+    var cat=PVW.catalog||[], deps={}; cat.forEach(function(c){ if(c.department)deps[c.department]=1; });
+    var i=function(k,lab,ph){ return '<div class="field"><label>'+esc(TR(lab))+'</label><input id="pvwn_'+k+'" class="tinput"'+(ph?' placeholder="'+av(ph)+'"':'')+'></div>'; };
+    openModal(TR('New task code'),'<div class="fgrid">'
+      +'<div class="field"><label>'+esc(TR('Planned'))+'</label><select id="pvwn_rule">'+['none','product','sash','horns','vents','restrictors'].map(function(k){ return '<option value="'+k+'">'+esc(TR(PVW_RULE[k]))+'</option>'; }).join('')+'</select></div>'
+      +'<div class="field"><label>'+esc(TR('Product'))+'</label><select id="pvwn_product"><option value="">—</option><option>Sash</option><option>Casement</option><option>Drzwi</option></select></div>'
+      +'<div class="field"><label>'+esc(TR('Code *'))+'</label><input id="pvwn_code" class="tinput" placeholder="OGL-SZL-01" style="text-transform:uppercase"><div class="sub" id="pvwn_codemsg" style="margin:4px 0 0"></div></div>'
+      +'<div class="field"><label>'+esc(TR('Department'))+'</label><input id="pvwn_department" class="tinput" list="pvwn_deps" placeholder="Ogólne"><datalist id="pvwn_deps">'+Object.keys(deps).map(function(d){ return '<option value="'+av(d)+'">'; }).join('')+'</datalist></div>'
+      +i('activity','Activity *','szlifowanie listewek')+i('element','Element','')+i('station','Workstation','dowolne')+i('unit','Unit','szt. produktu')
+      +'<div class="field" id="pvwn_tbox" style="display:none"><label>'+esc(TR('Material'))+'</label><label style="display:flex;gap:6px;align-items:center;padding-top:8px"><input type="checkbox" id="pvwn_timber"> '+esc(TR('only for sawn timber (tarcica)'))+'</label></div></div>'
+      +'<div class="sub" id="pvwn_hint" style="padding:0 22px"></div>'
+      +'<div style="display:flex;gap:10px;align-items:center;padding:14px 22px 20px"><button class="add" id="pvwn_save">'+esc(TR('Add code'))+'</button><span class="sub" id="pvwn_msg" style="margin:0"></span></div>');
+    var g=function(k){ return document.getElementById('pvwn_'+k); };
+    var FIRST={Sash:'SAS',Casement:'CAS',Drzwi:'DRZ'};
+    var hints={none:'Planned once in every order, at the end, without a quantity — like downtime and other. No product.',product:'Planned for every position of the product, × its quantity.',sash:'Planned for every position of the product, × quantity × sashes per unit.',horns:'Planned for every position with horns, × horns per unit.',vents:'Planned for every position with vents, × vents per unit.',restrictors:'Planned for every position with restrictors, × restrictors per unit.'};
+    // the next free number for the beginning typed (OGL-SZL → OGL-SZL-01), and whether a full code is already used
+    var codeCheck=function(){ var v=g('code').value.trim().toUpperCase(), m=g('codemsg'); if(!v){ m.textContent=''; return; }
+      if(cat.some(function(c){ return c.code===v; })){ m.innerHTML='<span style="color:#b42318">'+esc(TR('already in the catalogue'))+'</span>'; return; }
+      if(/^[A-Z]{2,4}-[A-Z]{2,4}-[A-Z]{0,3}[0-9]{2}$/.test(v)){ m.innerHTML='<span style="color:#15803d">'+esc(TR('free'))+'</span>'; return; }
+      var stem=v.replace(/-$/,''), parts=stem.split('-');
+      if(parts.length>=2&&/^[A-Z]{2,4}$/.test(parts[0])&&/^[A-Z]{2,4}$/.test(parts[1])){ var pre=parts.slice(0,3).join('-'), letters=parts[2]||'', n=0;
+        cat.forEach(function(c){ if(c.code.indexOf(parts[0]+'-'+parts[1]+'-'+letters)===0){ var k=parseInt(c.code.slice((parts[0]+'-'+parts[1]+'-'+letters).length),10); if(k>n)n=k; } });
+        var next=parts[0]+'-'+parts[1]+'-'+letters+(n+1<10?'0':'')+(n+1); m.innerHTML=esc(TR('next free:'))+' <a class="codelink" id="pvwn_use">'+esc(next)+'</a>';
+        document.getElementById('pvwn_use').onclick=function(){ g('code').value=next; codeCheck(); }; return; }
+      m.textContent=TR('PRODUKT-ELEMENT-CZYNNOŚĆ, e.g. OGL-SZL-01'); };
+    var ruleSync=function(){ var r=g('rule').value, perProduct=r==='product'||r==='sash';
+      g('product').disabled=!perProduct; if(!perProduct)g('product').value='';
+      g('tbox').style.display=perProduct?'':'none'; g('hint').textContent=TR(hints[r]);
+      if(!g('code').value.trim()){ var p=FIRST[g('product').value]; g('code').placeholder=r==='none'?'OGL-SZL-01':(perProduct?(p||'SAS')+'-KPL-SK15':'DOD-HRN-02'); } };
+    g('rule').onchange=ruleSync; g('product').onchange=ruleSync; g('code').oninput=codeCheck; ruleSync();
+    g('save').onclick=async function(){ var b={code:g('code').value,qty_rule:g('rule').value,product:g('product').value,timber_only:g('timber').checked};
+      ['department','activity','element','station','unit'].forEach(function(k){ b[k]=g(k).value; });
+      try{ var r=await api('/api/production/wem/catalog',{method:'POST',body:JSON.stringify(b)}); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save'); closeModal(true); tShow(T('Added {0}',x.code)); PVW.cq=''; pvWemCatalog(true); }
+      catch(e){ g('msg').textContent=TR(e.message||'Could not save'); } };
   }
   function pvWemCodeEdit(c){
     var i=function(k,lab){ return '<div class="field"><label>'+esc(TR(lab))+'</label><input id="pvwk_'+k+'" class="tinput" value="'+av(c[k]||'')+'"></div>'; };
