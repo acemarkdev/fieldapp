@@ -1,11 +1,16 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.96.1';
+export const APP_VERSION = '1.97.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.97.0', date: '2026-11-30', changes: [
+    'Performance: SALES RESULTS follow the company chosen — a sales invoice’s company is its seller (Subiekt writes Acemark PL; a seller named Ace Group or Poza bilans counts for that company).',
+    'Performance ▸ RESULT: only Acemark’s invoices and sales, also with All companies (the management sheet and production month used to take in Ace Group and Poza bilans invoices filed under Sales or Office). The companies of the result are one list, so another company can be added to it later.',
+    'Performance: the payroll of the group Other is now in the result for everyone who can see Performance — they get each loaded month’s group totals; the people and the payroll files stay on the Payroll tab.',
+  ] },
   { version: '1.96.1', date: '2026-11-30', changes: [
     'Performance ▸ UoR / IFRS: the hover texts of Revenue and Cost of trade goods now describe the setting in force (prepayments in the invoice month / when delivered / at the final invoice; trade purchases in their invoice month when there is no work in progress). The memo “material purchases (631) — left out” is no longer shown when materials are counted as the books do — those purchases are then in the result.',
   ] },
