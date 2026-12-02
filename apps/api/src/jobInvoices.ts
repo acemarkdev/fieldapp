@@ -7,7 +7,9 @@
 //   • anything else (499.V Handel goes to the sales order; office, fuel …) → not booked.
 // One line per invoice (source "monday", source_id = the monday item). It follows the board: a changed amount or Z
 // moves it, an invoice that no longer qualifies loses its line. Locked jobs are never touched. A line typed by hand
-// with the same invoice number and kind on that job is replaced, so nothing counts twice. Runs after each costs sync.
+// with the same invoice number and kind on that job is replaced, so nothing counts twice.
+// NOT RUN since 1.100.0: Job costs fills itself only from RW, sales and labour; other costs are typed by the user.
+// The lines booked before stay as they were (source "monday"). Kept with its tests in case it is wanted back.
 import { db } from './supabase';
 import { referenceKey } from './finJobs';
 import { zNumbersIn } from './mondayJobs';

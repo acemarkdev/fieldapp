@@ -150,7 +150,7 @@ export interface Costing {
   budgetProfit: number | null; actualProfit: number | null; budgetMargin: number | null; actualMargin: number | null;
 }
 const KIND_LABEL: Record<string, string> = { material: 'Material (RW)', panels: 'Panels', glass: 'Glass', extras: 'Extras', painting: 'Painting', transport: 'Transport', customs: 'Customs', labour: 'Labour' };
-const KIND_SOURCE: Record<string, string> = { material: 'RW from Subiekt', glass: 'glass invoices (monday) — shown only: the glass is issued on the RW (Material)', transport: 'transport invoices (monday)', extras: 'invoices (monday) and typed', labour: 'phone time × rate' };
+const KIND_SOURCE: Record<string, string> = { material: 'RW from Subiekt', glass: 'typed in Job costs — shown only: the glass is issued on the RW (Material)', transport: 'typed in Job costs', extras: 'typed in Job costs', labour: 'phone time × rate' };
 /** The decided (or, undecided, the produce) scenario against everything booked: the job's cost lines (RW, invoices,
  *  labour), the order's supplier invoices and its installation (typed + cost reports paid out). */
 export function costing(b: Budget | null, job: { sums: Record<string, number>; totalCost: number; sales: number | null } | null,
