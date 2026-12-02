@@ -73,5 +73,9 @@ ok('grid: a new labour cost keeps the hours and resets the rate', same(planCellE
 ok('grid: clearing a labour cost keeps the hours, or removes the line', same(planCellEdit('labour', 'amount', one(450, 10, 45), '', 45), { op: 'update', id: 'L1', fields: { amount: 0, rate: null } }) && same(planCellEdit('labour', 'amount', one(450), '', 45), { op: 'delete', id: 'L1' }));
 ok('summary counts the cost lines per kind', same([summarizeJob(0, [{ kind: 'material', amount: 1 }, { kind: 'material', amount: 2 }, { kind: 'glass', amount: 3 }]).counts.material, summarizeJob(0, []).counts.labour], [2, 0]));
 
+// an excluded line (a glass invoice whose glass is already on the RW) counts in no total
+const ex = summarizeJob(40000, [{ kind: 'material', amount: 28523.21 }, { kind: 'glass', amount: 5711, excluded: true }, { kind: 'glass', amount: 100 }]);
+ok('an excluded line counts nowhere', ex.sums.glass === 100 && ex.totalCost === 28623.21 && ex.counts.glass === 1 && ex.profit === 11376.79, ex);
+
 if (fail) { console.error(`\n${fail} FAIL`); process.exit(1); }
 console.log('\nAll job-cost rule tests passed.');

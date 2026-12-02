@@ -84,7 +84,7 @@ import { importClockify } from './clockify';
 import { shipmentsReady, listShipments, getShipment, createShipment, updateShipment, deleteShipment, saveLines, addFile, getFile, deleteFile, shipmentLookups, linesFromSpec, buildPackingListPdf, linePhotos, savePackingList, patchLine, setShipmentStatus } from './shipments';
 import { notifyPoSubmitted, notifyPoDecision, notifyConfirmationApproved } from './notify';
 import { parseLabelPdf, buildLabelsPdf, formatLabelPhone, labelCopies, labelPhoneKey, defaultLabelPhone, labelCustomerList, LABEL_CUSTOMERS_KEY } from './labels';
-import { JOB_KINDS, JOB_KIND_LABEL, listJobs as listFinJobs, getJob as getFinJob, createJob as createFinJob, updateJob as updateFinJob, deleteJob as deleteFinJob, deleteJobs as deleteFinJobs, setJobLock, setJobCell, addJobItem, updateJobItem, deleteJobItem, importJobs, getLabourRate, setLabourRate, parseMoney as parseJobMoney } from './finJobs';
+import { JOB_KINDS, JOB_KIND_LABEL, listJobs as listFinJobs, getJob as getFinJob, createJob as createFinJob, updateJob as updateFinJob, deleteJob as deleteFinJob, deleteJobs as deleteFinJobs, setJobLock, setJobCell, addJobItem, updateJobItem, setJobItemExcluded, deleteJobItem, importJobs, getLabourRate, setLabourRate, parseMoney as parseJobMoney } from './finJobs';
 import { listPayroll, savePayrollMonth, payrollView, PAYROLL_DEPTS, listResultItems, saveResultItem } from './finPayroll';
 import { PAY_GROUPS, listPeople as listPayPeople, listLoads as listPayLoads, previewFiles as previewPayFiles, applyFiles as applyPayFiles, getLoad as getPayLoad, removeLoad as removePayLoad, saveLump as savePayLump, setPersonGroup as setPayPersonGroup } from './payrollFiles';
 import { listSales, createSale, updateSale, deleteSale, deleteSales, importSales } from './finSales';
@@ -1653,6 +1653,14 @@ const server = createServer(async (req, res) => {
       if (oldRate !== rate) await recordDefaultRate(ctx.tenant_id, ctx.name, oldRate, rate);   // logged hours before today keep the old default
       audit(ctx, 'finjob.rate', 'fin_job', null, `Default labour rate set to ${rate.toFixed(2)} from today`);
       send(res, 200, { ok: true, labourRate: rate }); return;
+    }
+    if (p.startsWith('/api/finops/job-items/') && p.endsWith('/exclude') && req.method === 'POST') {
+      if (!allowApp(['fin.jobs'], 'edit')) return;
+      const b = await readJson(req), on = b.excluded !== false;
+      const r = await setJobItemExcluded(ctx.tenant_id, p.split('/')[4] ?? '', on, ctx.name, b.note);
+      if (!r.ok) { send(res, r.status, { error: r.error }); return; }
+      audit(ctx, 'finjob.item.exclude', 'fin_job', null, (on ? 'Excluded' : 'Included again') + ' a monday cost line on ' + r.reference);
+      send(res, 200, { ok: true }); return;
     }
     if (p.startsWith('/api/finops/job-items/') && (req.method === 'PUT' || req.method === 'DELETE')) {
       if (!allowApp(['fin.jobs'], 'edit')) return;
@@ -12486,7 +12494,9 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     if(id){
       var kl=function(k){ var x=FJ.kinds.filter(function(q){return q.key===k;})[0]; return x?x.label:k; };
       var sum='<div class="statgrid" style="margin:0 22px 12px;grid-template-columns:repeat(4,1fr)"><div class="stat"><div class="v" style="font-size:18px">'+(fjNum(job.sales)||'\u2014')+'</div><div class="l">Sales</div></div><div class="stat"><div class="v" style="font-size:18px">'+(fjNum(job.totalCost)||'0.00')+'</div><div class="l">Total cost</div></div><div class="stat"><div class="v" style="font-size:18px;color:'+(job.profit<0?'#b42318':'#15803d')+'">'+(job.profit==null?'\u2014':(fjNum(job.profit)||'0.00'))+'</div><div class="l">Profit / loss</div></div><div class="stat"><div class="v" style="font-size:18px">'+(fjPct(job.margin)||'\u2014')+'</div><div class="l">Profitability</div></div></div>';
-      var lines=items.length?items.map(function(it){ return '<tr><td><b>'+esc(kl(it.kind))+'</b></td><td class="r">'+fcMoney(it.amount)+(it.kind==='labour'&&it.hours!=null?'<div class="sub" style="margin:0">'+it.hours+' h \u00d7 '+(it.rate==null?'?':fcMoney(it.rate))+'</div>':'')+'</td><td>'+esc(it.invoice_no||'')+'</td><td>'+esc(it.supplier||'')+'</td><td style="white-space:nowrap">'+esc(it.item_date||'')+'</td><td>'+esc(it.note||'')+'</td><td style="white-space:nowrap">'+(ro?'':'<a class="codelink" data-fje="'+av(it.id)+'">edit</a> \u00b7 <a class="codelink" style="color:#b42318" data-fjd="'+av(it.id)+'">delete</a>')+'</td></tr>'; }).join(''):'<tr><td colspan="7" class="sub">No cost lines yet.</td></tr>';
+      var lines=items.length?items.map(function(it){ var mon=it.source==='monday', ex=!!it.excluded;
+        var act=ro?'':mon?(ex?'<a class="codelink" data-fjx="'+av(it.id)+'" data-on="0">'+esc(TR('include again'))+'</a>':'<a class="codelink" style="color:#b45309" data-fjx="'+av(it.id)+'" data-on="1" title="'+av(TR('Leave this invoice out of the job’s costs — e.g. its glass is already on the RW'))+'">'+esc(TR('exclude'))+'</a>'):'<a class="codelink" data-fje="'+av(it.id)+'">edit</a> \u00b7 <a class="codelink" style="color:#b42318" data-fjd="'+av(it.id)+'">delete</a>';
+        return '<tr'+(ex?' style="color:#9a97ad"':'')+'><td><b'+(ex?' style="text-decoration:line-through"':'')+'>'+esc(kl(it.kind))+'</b>'+(mon?' <span class="pill" style="background:#eef2ff;color:#4338ca">monday</span>':'')+(ex?'<div class="sub" style="margin:0;color:#b45309">'+esc(T('Excluded by {0}{1}',it.excluded_by||'',it.excluded_note?' \u2014 '+it.excluded_note:''))+'</div>':'')+'</td><td class="r"'+(ex?' style="text-decoration:line-through"':'')+'>'+fcMoney(it.amount)+(it.kind==='labour'&&it.hours!=null?'<div class="sub" style="margin:0">'+it.hours+' h \u00d7 '+(it.rate==null?'?':fcMoney(it.rate))+'</div>':'')+'</td><td>'+esc(it.invoice_no||'')+'</td><td>'+esc(it.supplier||'')+'</td><td style="white-space:nowrap">'+esc(it.item_date||'')+'</td><td>'+esc(it.note||'')+'</td><td style="white-space:nowrap">'+act+'</td></tr>'; }).join(''):'<tr><td colspan="7" class="sub">No cost lines yet.</td></tr>';
       var form=ro?'':'<div class="groupt" style="margin:14px 0 6px" id="fji_title">ADD A COST LINE</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">'
         +'<div class="field" style="min-width:190px"><label>Type</label><select id="fji_kind">'+FJ.kinds.map(function(k){ return '<option value="'+k.key+'">'+esc(k.label)+'</option>'; }).join('')+'</select></div>'
         +'<div class="field" id="fji_amt_w" style="width:120px"><label>Amount (z\u0142)</label><input id="fji_amount" class="tinput" inputmode="decimal"></div>'
@@ -12545,6 +12555,9 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       if(it.kind==='labour'&&it.hours==null){ document.getElementById('fji_hours').value=''; document.getElementById('fji_rate').value=''; }
       document.getElementById('fji_inv').value=it.invoice_no||''; document.getElementById('fji_sup').value=it.supplier||''; document.getElementById('fji_date').value=it.item_date||''; document.getElementById('fji_note').value=it.note||'';
       document.getElementById('fji_save').textContent='Save line'; document.getElementById('fji_cancel').style.display=''; document.getElementById('fji_title').textContent='EDIT COST LINE'; sync(); document.getElementById('fji_title').scrollIntoView({block:'nearest'}); }; });
+    document.querySelectorAll('[data-fjx]').forEach(function(a){ a.onclick=async function(){ var on=a.getAttribute('data-on')==='1', note='';
+      if(on){ note=prompt(TR('Exclude this invoice from the job’s costs? It stays here crossed out and counts nowhere. Reason (optional), e.g. “glass already on RW 12/PROD/07/2026”:'),''); if(note===null)return; }
+      var r=await api('/api/finops/job-items/'+encodeURIComponent(a.getAttribute('data-fjx'))+'/exclude',{method:'POST',body:JSON.stringify({excluded:on,note:note})}); var d=await r.json(); if(r.ok&&d.ok){ tShow(on?'Excluded':'Included again'); after(); } else tShow(d.error||'Could not save'); }; });
     document.querySelectorAll('[data-fjd]').forEach(function(a){ a.onclick=async function(){ if(!fConfirm('Delete this cost line?'))return;
       var r=await api('/api/finops/job-items/'+encodeURIComponent(a.getAttribute('data-fjd')),{method:'DELETE'}); var d=await r.json(); if(r.ok&&d.ok){ tShow('Line deleted'); after(); } else tShow(d.error||'Could not delete'); }; });
   }

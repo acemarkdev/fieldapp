@@ -10,6 +10,7 @@
 //     order (OK number, Z number) — the view counts each piece in the month of the order's first final sales invoice.
 import { db } from './supabase';
 import { getConfig, setConfig } from './store';
+import { colReady } from './schemaReady';
 import { listOrderViews, commissionYear, extraBonuses, orderKeys, tradeAllocation } from './finOrders';
 import { loadTrade } from './tradeCosts';
 import { listSales } from './finSales';
@@ -130,9 +131,10 @@ export interface StatutoryData {
   production?: ProductionMonth;
 }
 export async function statutoryData(tenantId: string, year: number): Promise<StatutoryData> {
-  const [jobs, items] = await Promise.all([all<any>('fin_jobs', 'id,reference,reference_key,period_year,period_month', tenantId), all<any>('fin_job_items', 'id,job_id,kind,amount,source,source_id,item_date', tenantId)]);
+  const [jobs, items] = await Promise.all([all<any>('fin_jobs', 'id,reference,reference_key,period_year,period_month', tenantId), all<any>('fin_job_items', 'id,job_id,kind,amount,source,source_id,item_date' + ((await colReady('fin_job_items', 'excluded')) ? ',excluded' : ''), tenantId)]);
   const byJob = new Map<string, { material: number; booked: number }>(), bookedItems: string[] = [], itemsBy = new Map<string, any[]>();
   for (const it of items) {
+    if (it.excluded) continue;   // excluded from the job's costs (Job costs ▸ exclude)
     (itemsBy.get(it.job_id) ?? itemsBy.set(it.job_id, []).get(it.job_id)!).push(it);
     const x = byJob.get(it.job_id) ?? byJob.set(it.job_id, { material: 0, booked: 0 }).get(it.job_id)!;
     if (it.source === 'monday') { x.booked += Number(it.amount) || 0; if (it.source_id != null) bookedItems.push(String(it.source_id)); }

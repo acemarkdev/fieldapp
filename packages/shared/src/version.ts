@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.97.0';
+export const APP_VERSION = '1.98.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.98.0', date: '2026-12-02', changes: [
+    'Job costs: a cost line booked from a monday invoice (Glass, Transport, Extras) can be excluded from the job — e.g. a glass invoice whose glass also reached the job on the RW from Subiekt and would count twice. The line stays in the job window crossed out, with who excluded it and why, and counts in no total (Job costs, Job P&L, the UoR and production-month views); the costs sync keeps the flag, and “include again” undoes it. Monday lines show a “monday” tag and Exclude / Include instead of edit / delete, which the sync would undo. Needs migration 0125.',
+  ] },
   { version: '1.97.0', date: '2026-11-30', changes: [
     'Performance: SALES RESULTS follow the company chosen — a sales invoice’s company is its seller (Subiekt writes Acemark PL; a seller named Ace Group or Poza bilans counts for that company).',
     'Performance ▸ RESULT: only Acemark’s invoices and sales, also with All companies (the management sheet and production month used to take in Ace Group and Poza bilans invoices filed under Sales or Office). The companies of the result are one list, so another company can be added to it later.',

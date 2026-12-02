@@ -4,6 +4,7 @@
 // Labour is hours × rate. A locked job is read-only for everyone until an admin unlocks it.
 import { db } from './supabase';
 import { getConfig, setConfig } from './store';
+import { colReady } from './schemaReady';
 
 export const JOB_KINDS = ['material', 'panels', 'glass', 'extras', 'painting', 'transport', 'customs', 'labour'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
@@ -45,12 +46,12 @@ export function itemAmount(kind: string, amount: unknown, hours: unknown, rate: 
   return parseMoney(amount) ?? 0;
 }
 export interface JobSummary { sums: Record<JobKind, number>; hours: number; totalCost: number; profit: number | null; margin: number | null; materialPct: number | null; labourPct: number | null; items: number; counts: Record<JobKind, number> }
-export function summarizeJob(sales: number | null, items: { kind: string; amount: number | string | null; hours?: number | string | null }[]): JobSummary {
+export function summarizeJob(sales: number | null, items: { kind: string; amount: number | string | null; hours?: number | string | null; excluded?: boolean | null }[]): JobSummary {
   const sums = Object.fromEntries(JOB_KINDS.map((k) => [k, 0])) as Record<JobKind, number>;
   const counts = Object.fromEntries(JOB_KINDS.map((k) => [k, 0])) as Record<JobKind, number>; // cost lines per kind
   let hours = 0;
   for (const it of items) {
-    if (!(JOB_KINDS as readonly string[]).includes(it.kind)) continue;
+    if (!(JOB_KINDS as readonly string[]).includes(it.kind) || it.excluded) continue;   // an excluded line (see setJobItemExcluded) counts nowhere
     sums[it.kind as JobKind] = round2(sums[it.kind as JobKind] + (Number(it.amount) || 0));
     counts[it.kind as JobKind]++;
     if (it.kind === 'labour') hours = round2(hours + (Number(it.hours) || 0));
@@ -121,7 +122,7 @@ async function logged(tenantId: string, jobs: any[]) {
   return loggedLabour(tenantId, cutoff);
 }
 export async function listJobs(tenantId: string): Promise<any[]> {
-  const [jobs, items, inv] = await Promise.all([selectAll('fin_jobs', '*', tenantId), selectAll('fin_job_items', 'job_id,kind,amount,hours', tenantId), invoicedByJob(tenantId)]);
+  const [jobs, items, inv] = await Promise.all([selectAll('fin_jobs', '*', tenantId), selectAll('fin_job_items', 'job_id,kind,amount,hours' + ((await colReady('fin_job_items', 'excluded')) ? ',excluded' : ''), tenantId), invoicedByJob(tenantId)]);
   const by = new Map<string, any[]>();
   for (const it of items) { const a = by.get(it.job_id); if (a) a.push(it); else by.set(it.job_id, [it]); }
   const lg = await logged(tenantId, jobs);
@@ -241,6 +242,19 @@ export async function updateJobItem(tenantId: string, itemId: string, b: any): P
   if (error) throw error;
   return { ok: true, reference: e.job.reference };
 }
+/** Exclude a line booked from a monday invoice from the job's costs, or include it again — e.g. a glass invoice whose
+ *  glass also reached the job on the RW from Subiekt. The line stays (crossed out); the costs sync keeps the flag. */
+export async function setJobItemExcluded(tenantId: string, itemId: string, excluded: boolean, by: string, note: unknown): Promise<Result<{ reference: string }>> {
+  if (!(await colReady('fin_job_items', 'excluded'))) return fail(409, 'Excluding a cost line needs migration 0125 first.');
+  const cur = await db().from('fin_job_items').select('source').eq('tenant_id', tenantId).eq('id', itemId).maybeSingle();
+  if (cur.error) throw cur.error;
+  if (cur.data && (cur.data as any).source !== 'monday') return fail(409, 'Only a line booked from a monday invoice can be excluded — a typed line can be changed or deleted.');
+  const e = await itemJob(tenantId, itemId); if (!e.ok) return e;
+  const n = String(note ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const { error } = await db().from('fin_job_items').update(excluded ? { excluded: true, excluded_by: by, excluded_at: new Date().toISOString(), excluded_note: n || null } : { excluded: false, excluded_by: null, excluded_at: null, excluded_note: null }).eq('id', itemId);
+  if (error) throw error;
+  return { ok: true, reference: e.job.reference };
+}
 export async function deleteJobItem(tenantId: string, itemId: string): Promise<Result<{ reference: string }>> {
   const e = await itemJob(tenantId, itemId); if (!e.ok) return e;
   const { error } = await db().from('fin_job_items').delete().eq('id', itemId);
@@ -291,7 +305,8 @@ export function planCellEdit(kind: string, field: CellField, lines: CellLine[], 
 export async function setJobCell(tenantId: string, jobId: string, by: string, b: any): Promise<Result<{ reference: string; job: any; changed: boolean }>> {
   const e = await editableJob(tenantId, jobId); if (!e.ok) return e;
   const kind = String(b?.kind ?? ''), field: CellField = b?.field === 'hours' ? 'hours' : 'amount';
-  const cur = await db().from('fin_job_items').select('*').eq('tenant_id', tenantId).eq('job_id', jobId).eq('kind', kind);
+  const cur0 = await db().from('fin_job_items').select('*').eq('tenant_id', tenantId).eq('job_id', jobId).eq('kind', kind);
+  const cur = { ...cur0, data: (cur0.data ?? []).filter((l: any) => !l.excluded) };   // the grid shows the counted lines only
   if (cur.error) throw cur.error;
   if ((cur.data ?? []).some((l: any) => l.source === 'subiekt')) return fail(409, 'Material Cost (RW) of this job comes from Subiekt — change the RW document there.');
   if (kind === 'labour') { const lg = await logged(tenantId, [e.job]); if ((lg.get(e.job.reference_key)?.hours ?? 0) > 0) return fail(409, 'This job has production time logged — add or change other labour in the job window.'); }
