@@ -142,7 +142,7 @@ export async function syncAfterLinks(tenantId: string, zs: string[]): Promise<st
 }
 
 // ---- one budget against actual for an order and its Z job (step 3): the same table in Sales orders and Job costs ----
-export interface CostingRow { key: string; label: string; budget: number; actual: number; diff: number; source: string }
+export interface CostingRow { key: string; label: string; budget: number; actual: number; diff: number; source: string; shown?: number }   // shown: an amount for information, not in the actual
 export interface Costing {
   basis: 'produce' | 'trade' | 'order'; decision: string | null;
   revenue: { budget: number | null; actual: number | null };
@@ -150,7 +150,7 @@ export interface Costing {
   budgetProfit: number | null; actualProfit: number | null; budgetMargin: number | null; actualMargin: number | null;
 }
 const KIND_LABEL: Record<string, string> = { material: 'Material (RW)', panels: 'Panels', glass: 'Glass', extras: 'Extras', painting: 'Painting', transport: 'Transport', customs: 'Customs', labour: 'Labour' };
-const KIND_SOURCE: Record<string, string> = { material: 'RW from Subiekt', glass: 'glass invoices (monday)', transport: 'transport invoices (monday)', extras: 'invoices (monday) and typed', labour: 'phone time × rate' };
+const KIND_SOURCE: Record<string, string> = { material: 'RW from Subiekt', glass: 'glass invoices (monday) — shown only: the glass is issued on the RW (Material)', transport: 'transport invoices (monday)', extras: 'invoices (monday) and typed', labour: 'phone time × rate' };
 /** The decided (or, undecided, the produce) scenario against everything booked: the job's cost lines (RW, invoices,
  *  labour), the order's supplier invoices and its installation (typed + cost reports paid out). */
 export function costing(b: Budget | null, job: { sums: Record<string, number>; totalCost: number; sales: number | null } | null,
@@ -162,7 +162,10 @@ export function costing(b: Budget | null, job: { sums: Record<string, number>; t
   const bought = order?.actual_purchase ?? 0;
   if (basis === 'produce') {
     const c = b ? budgetCalc(b) : null;
-    for (const k of ['material', 'panels', 'glass', 'extras', 'painting', 'transport', 'customs']) add(k, KIND_LABEL[k], c ? c.produce.lines[k as keyof typeof c.produce.lines] ?? 0 : 0, sums[k] ?? 0, KIND_SOURCE[k] ?? 'typed in Job costs');
+    for (const k of ['material', 'panels', 'glass', 'extras', 'painting', 'transport', 'customs']) add(k, KIND_LABEL[k], c ? c.produce.lines[k as keyof typeof c.produce.lines] ?? 0 : 0, k === 'glass' ? 0 : sums[k] ?? 0, KIND_SOURCE[k] ?? 'typed in Job costs');
+    // the glass invoices: shown next to the budget's glass, not counted — the actual glass is inside Material (RW)
+    const g = rows.find((r) => r.key === 'glass'), gi = round2(sums.glass ?? 0);
+    if (g && gi) g.shown = gi; else if (!g && gi) rows.splice(rows.findIndex((r) => r.key === 'extras') < 0 ? rows.length : rows.findIndex((r) => r.key === 'extras'), 0, { key: 'glass', label: KIND_LABEL.glass, budget: 0, actual: 0, diff: 0, source: KIND_SOURCE.glass, shown: gi });
     add('labour', KIND_LABEL.labour, c ? c.produce.labour : 0, sums.labour ?? 0, KIND_SOURCE.labour);
     add('bought', 'Bought in (supplier invoices)', 0, bought, 'trade invoices on the order');
   } else if (basis === 'trade') {

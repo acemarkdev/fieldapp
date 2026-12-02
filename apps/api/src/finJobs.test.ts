@@ -75,7 +75,11 @@ ok('summary counts the cost lines per kind', same([summarizeJob(0, [{ kind: 'mat
 
 // an excluded line (a glass invoice whose glass is already on the RW) counts in no total
 const ex = summarizeJob(40000, [{ kind: 'material', amount: 28523.21 }, { kind: 'glass', amount: 5711, excluded: true }, { kind: 'glass', amount: 100 }]);
-ok('an excluded line counts nowhere', ex.sums.glass === 100 && ex.totalCost === 28623.21 && ex.counts.glass === 1 && ex.profit === 11376.79, ex);
+ok('an excluded line counts nowhere', ex.sums.glass === 100 && ex.counts.glass === 1, ex);
+// glass is shown, not counted: the glass reaches the job on the RW (Material Cost)
+ok('glass is not in the total cost or the profit', ex.totalCost === 28523.21 && ex.profit === 11476.79, ex);
+const gl = summarizeJob(10000, [{ kind: 'material', amount: 4000 }, { kind: 'glass', amount: 1500 }, { kind: 'transport', amount: 500 }]);
+ok('glass shown in its column, the rest adds up', gl.sums.glass === 1500 && gl.totalCost === 4500 && gl.profit === 5500 && gl.margin === 0.55, gl);
 
 if (fail) { console.error(`\n${fail} FAIL`); process.exit(1); }
 console.log('\nAll job-cost rule tests passed.');

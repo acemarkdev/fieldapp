@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.98.0';
+export const APP_VERSION = '1.99.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.99.0', date: '2026-12-02', changes: [
+    'Job costs: the Glass column is shown for information only — it is no longer in a job’s Total cost, profit or margin, because the glass is issued to the job on the RW from Subiekt (Material Cost). The column is now called “Glass (info only)”. In the Job P&L (budget vs actual) the glass invoices are shown in brackets and not counted; the budget’s glass stays in the budget. The UoR and production-month views no longer count glass invoices as job costs either.',
+  ] },
   { version: '1.98.0', date: '2026-12-02', changes: [
     'Job costs: a cost line booked from a monday invoice (Glass, Transport, Extras) can be excluded from the job — e.g. a glass invoice whose glass also reached the job on the RW from Subiekt and would count twice. The line stays in the job window crossed out, with who excluded it and why, and counts in no total (Job costs, Job P&L, the UoR and production-month views); the costs sync keeps the flag, and “include again” undoes it. Monday lines show a “monday” tag and Exclude / Include instead of edit / delete, which the sync would undo. Needs migration 0125.',
   ] },

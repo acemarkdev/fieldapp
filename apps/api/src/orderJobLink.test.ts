@@ -33,8 +33,9 @@ const job = { sums: { material: 15000, glass: 6400, transport: 1800, extras: 300
 const ord = { net: 48000, cost_purchase: 29350, cost_install: 2000, cost_delivery: 1500, cost_reports_paid: 400, actual_purchase: 0, invoiced: 48000 };
 const cp = costing(B({ decision: 'produce' }), job, ord);
 const row = (c: any, k: string) => c.rows.find((r: any) => r.key === k);
-ok('produce: line by line, labour, installation with paid reports', cp.basis === 'produce' && row(cp, 'material').budget === 14200 && row(cp, 'material').actual === 15000 && row(cp, 'glass').diff === 400 && row(cp, 'labour').budget === 4950 && row(cp, 'install').actual === 2400 && !row(cp, 'bought'), cp.rows);
-ok('produce: totals, profit and margin', cp.budgetCost === 32850 && cp.actualCost === 31100 && cp.budgetProfit === 15150 && cp.actualProfit === 16900 && cp.actualMargin === 0.3521, [cp.budgetCost, cp.actualCost, cp.budgetProfit, cp.actualProfit, cp.actualMargin]);
+ok('produce: line by line, labour, installation with paid reports', cp.basis === 'produce' && row(cp, 'material').budget === 14200 && row(cp, 'material').actual === 15000 && row(cp, 'glass').actual === 0 && row(cp, 'glass').shown === 6400 && row(cp, 'labour').budget === 4950 && row(cp, 'install').actual === 2400 && !row(cp, 'bought'), cp.rows);
+// the glass invoices (6 400) are shown only — the glass is in the RW
+ok('produce: totals, profit and margin (glass invoices not counted)', cp.budgetCost === 32850 && cp.actualCost === 24700 && cp.budgetProfit === 15150 && cp.actualProfit === 23300 && cp.actualMargin === 0.4854, [cp.budgetCost, cp.actualCost, cp.budgetProfit, cp.actualProfit, cp.actualMargin]);
 const ct = costing(B({ decision: 'trade' }), { sums: { transport: 2500, labour: 300 }, totalCost: 2800, sales: 48000 }, { ...ord, actual_purchase: 31200 });
 ok('trade: vendor purchase from the order invoices, transport and other job costs', ct.basis === 'trade' && row(ct, 'bought').budget === 32000 && row(ct, 'bought').actual === 31200 && row(ct, 'transport').actual === 2500 && row(ct, 'job_other').actual === 300, ct.rows);
 const co = costing(null, null, { ...ord, actual_purchase: 30000 });

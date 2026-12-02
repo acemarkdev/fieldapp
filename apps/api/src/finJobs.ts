@@ -9,7 +9,7 @@ import { colReady } from './schemaReady';
 export const JOB_KINDS = ['material', 'panels', 'glass', 'extras', 'painting', 'transport', 'customs', 'labour'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export const JOB_KIND_LABEL: Record<JobKind, string> = {
-  material: 'Material Cost (RW)', panels: 'Other cost — panels', glass: 'Glass', extras: 'Other extras',
+  material: 'Material Cost (RW)', panels: 'Other cost — panels', glass: 'Glass (info only)', extras: 'Other extras',
   painting: 'Painting', transport: 'Transport', customs: 'Customs clearance', labour: 'Labour',
 };
 export const DEFAULT_LABOUR_RATE = 45;
@@ -45,6 +45,9 @@ export function itemAmount(kind: string, amount: unknown, hours: unknown, rate: 
   if (kind === 'labour' && h !== null && r !== null) return round2(h * r);
   return parseMoney(amount) ?? 0;
 }
+/** Kinds shown on a job but not counted in its total cost: the glass is issued to the job on the RW from Subiekt
+ *  (Material Cost), so the glass invoices from monday are there for information only. */
+export const INFO_ONLY_KINDS: readonly string[] = ['glass'];
 export interface JobSummary { sums: Record<JobKind, number>; hours: number; totalCost: number; profit: number | null; margin: number | null; materialPct: number | null; labourPct: number | null; items: number; counts: Record<JobKind, number> }
 export function summarizeJob(sales: number | null, items: { kind: string; amount: number | string | null; hours?: number | string | null; excluded?: boolean | null }[]): JobSummary {
   const sums = Object.fromEntries(JOB_KINDS.map((k) => [k, 0])) as Record<JobKind, number>;
@@ -56,7 +59,7 @@ export function summarizeJob(sales: number | null, items: { kind: string; amount
     counts[it.kind as JobKind]++;
     if (it.kind === 'labour') hours = round2(hours + (Number(it.hours) || 0));
   }
-  const totalCost = round2(JOB_KINDS.reduce((s, k) => s + sums[k], 0));
+  const totalCost = round2(JOB_KINDS.reduce((s, k) => s + (INFO_ONLY_KINDS.includes(k) ? 0 : sums[k]), 0));
   const hasSales = sales !== null && sales !== undefined && Number(sales) !== 0;
   const profit = sales === null || sales === undefined ? null : round2(Number(sales) - totalCost);
   const pct = (n: number) => (hasSales ? Math.round((n / Number(sales)) * 10000) / 10000 : null);
