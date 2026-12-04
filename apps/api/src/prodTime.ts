@@ -268,6 +268,20 @@ export async function saveEntry(tenantId: string, actor: Actor, id: string | nul
   if (timesChanged(cur.data, data![0])) await logEdit(tenantId, 'update', cur.data, data![0], actor);
   return { ok: true, id };
 }
+/** The manager stops a worker's running task now (from "Now running"): the entry ends at this moment and the change
+ *  goes to the log of time changes. A WEM entry keeps no quantity — it can be added in the entry window. */
+export async function stopEntry(tenantId: string, id: string, actor: Actor, company: ProdCompany = 'acemark'): Promise<Result<{ id: string }>> {
+  const co = await companyReady();
+  const cur = await db().from('time_entries').select('*').eq('tenant_id', tenantId).eq('id', id).maybeSingle();
+  if (cur.error) throw cur.error;
+  if (!cur.data || (co && prodCompanyOf(cur.data.company) !== company)) return fail(404, 'Entry not found.');
+  if (cur.data.ended_at) return fail(409, 'This task has already been stopped.');
+  const { data, error } = await db().from('time_entries').update({ ended_at: new Date().toISOString(), source: 'manual', edited_by: actor.name }).eq('tenant_id', tenantId).eq('id', id).is('ended_at', null).select('*');
+  if (error) throw error;
+  if (!(data ?? []).length) return fail(409, 'This task has already been stopped.');
+  await logEdit(tenantId, 'update', cur.data, data![0], actor);
+  return { ok: true, id };
+}
 export async function deleteEntry(tenantId: string, id: string, actor: Actor, company: ProdCompany = 'acemark'): Promise<boolean> {
   return (await deleteEntries(tenantId, [id], actor, company)) > 0;
 }

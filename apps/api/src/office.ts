@@ -35,7 +35,7 @@ import { orderPapers, latestQuotes, addDoc, deleteDoc, addQuote, updateQuote, de
 import { listCustomers as listOrderCustomers, createCustomer, updateCustomer, customersReady, COUNTRIES, countryCode, splitOrderRef, buildOrderRef, peekOrderNumber, takeOrderNumber, setNextOrderNumber, codeTaken } from './finCustomers';
 import { statutoryData, writedownField, setWritedown } from './perfStatutory';
 import { attachJobs, jobOrders, syncOrdersFromJob, autoLinkZ, syncAfterLinks, jobKeyOf, mondayItemUrl as boardItemUrl, PRODUCTION_BOARD_ID, costing, jobIdByKey } from './orderJobLink';
-import { listTasks as listProdTasks, importTasks as importProdTasks, addTask as addProdTask, setTaskActive, setTasksActive, deleteTasks as deleteProdTasks, listEditLog, listEntries as listTimeEntries, saveEntry as saveTimeEntry, deleteEntry as deleteTimeEntry, deleteEntries as deleteTimeEntries, listRates as listWorkerRates, setRate as setWorkerRate, hoursBetween, rateRows, rateBook, rateFor, removeRateRow, recordDefaultRate, todayPL, PROD_COMPANIES, prodCompanyOf, prodCompanyMap, userProdCompany, setUserProdCompany, type ProdCompany } from './prodTime';
+import { listTasks as listProdTasks, importTasks as importProdTasks, addTask as addProdTask, setTaskActive, setTasksActive, deleteTasks as deleteProdTasks, listEditLog, listEntries as listTimeEntries, saveEntry as saveTimeEntry, deleteEntry as deleteTimeEntry, deleteEntries as deleteTimeEntries, stopEntry as stopTimeEntry, listRates as listWorkerRates, setRate as setWorkerRate, hoursBetween, rateRows, rateBook, rateFor, removeRateRow, recordDefaultRate, todayPL, PROD_COMPANIES, prodCompanyOf, prodCompanyMap, userProdCompany, setUserProdCompany, type ProdCompany } from './prodTime';
 import { agentTenant, receiveSnapshot, lastSync, hasAgentKey, newAgentKey, setNotJob, setAssigned } from './subiekt';
 import { checkList, matchData, linkToOrder, linkMany, NOT_JOB_REASONS, NOT_JOB_LABEL } from './subiektMatch';
 import { keyFromRequest, rateLimited, parseQuery, readEntries, listApiKeys, createApiKey, revokeApiKey } from './timeApi';
@@ -997,6 +997,11 @@ const server = createServer(async (req, res) => {
           const n = await deleteProdTasks(ctx.tenant_id, ids, company);
           audit(ctx, 'prod.tasks.delete', null, null, `Deleted ${n} production task(s) for ${company === 'wem' ? 'WEM' : 'Acemark'}`);
           send(res, 200, { ok: true, deleted: n }); return;
+        }
+        if (a === 'entries' && id && sub === 'stop' && req.method === 'POST') {
+          const r = await stopTimeEntry(ctx.tenant_id, id, { id: ctx.id, name: ctx.name, role: ctx.role }, company);
+          if (!r.ok) { send(res, r.status, { error: r.error }); return; }
+          audit(ctx, 'prod.entry.stop', 'time_entry', id, 'Stopped a worker’s running task'); send(res, 200, { ok: true }); return;
         }
         if (a === 'entries' && id === 'delete' && req.method === 'POST') {
           const b = await readJson(req); const ids: string[] = Array.isArray(b.ids) ? b.ids : [];
@@ -7986,7 +7991,13 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     var now=Date.parse(d.now)||Date.now(), z=function(n){ return (n<10?'0':'')+n; };
     var el=function(iso){ var m=Math.max(0,Math.floor((now-Date.parse(iso))/60000)); return Math.floor(m/60)+':'+z(m%60); };
     var h='<div class="card2" style="padding:12px 16px;margin:0 0 12px;border-color:'+(run.length?'#86efac':'var(--line)')+'"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="font-size:11px;font-weight:800;color:'+(run.length?'#15803d':'#9a97ad')+';letter-spacing:.5px">'+esc(T('NOW RUNNING ({0})',run.length))+'</div><div class="sub" style="margin:0">'+esc(T('updated {0} · refreshes every 20 s',pvT(d.now)))+'</div></div>';
-    h+=run.length?'<table class="fjl" style="margin-top:6px"><tbody>'+run.map(function(e){ return '<tr><td style="font-weight:700">'+esc(e.user_name||'')+'</td><td>'+esc(e.task_name||'')+'</td><td style="white-space:nowrap">'+esc(T('since {0}',pvT(e.started_at)))+'</td><td class="r" style="font-weight:700;color:#15803d">'+esc(el(e.started_at))+'</td></tr>'; }).join('')+'</tbody></table>':'<div class="sub" style="margin:4px 0 0">'+esc(TR('Nobody is working on a task right now.'))+'</div>';
+    h+=run.length?'<table class="fjl" style="margin-top:6px"><tbody>'+run.map(function(e){ return '<tr><td style="font-weight:700">'+esc(e.user_name||'')+'</td><td>'+esc(e.task_name||'')+'</td><td style="white-space:nowrap">'+esc(T('since {0}',pvT(e.started_at)))+'</td><td class="r" style="font-weight:700;color:#15803d">'+esc(el(e.started_at))+'</td><td style="width:70px;text-align:right"><button class="pobtn" data-pvstop="'+av(e.id)+'" data-who="'+av(e.user_name||'')+'" style="padding:4px 10px;font-size:12px;color:#b42318" title="'+av(TR('Stop this task now — the entry ends at this moment'))+'">'+esc(TR('Stop'))+'</button></td></tr>'; }).join('')+'</tbody></table>':'<div class="sub" style="margin:4px 0 0">'+esc(TR('Nobody is working on a task right now.'))+'</div>';
+    // Stop a worker's running task (the box is redrawn every 20 s, so the click is caught on the box itself)
+    var box=document.getElementById('pv_run');
+    if(box&&!box.dataset.stopWired){ box.dataset.stopWired='1'; box.addEventListener('click',async function(ev){ var b=ev.target.closest&&ev.target.closest('[data-pvstop]'); if(!b)return;
+      if(!fConfirm(T('Stop the running task of {0} now? The entry ends at this moment; it can be corrected in Time entries.',b.getAttribute('data-who'))))return;
+      b.disabled=true; try{ var r=await api('/api/production/entries/'+encodeURIComponent(b.getAttribute('data-pvstop'))+'/stop',{method:'POST',body:'{}'}); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save'); tShow('Stopped'); }
+      catch(e){ tShow(e.message||'Could not save'); } loadProd(true); }); }
     return h+'</div>';
   }
   function pvTaskMatch(t,q){ if(!q)return true; var hay=(t.job_ref+' '+t.export_name+' '+(t.op_id||'')+' '+t.operation+' '+(t.alias||'')).toLowerCase(); return q.toLowerCase().split(' ').filter(Boolean).every(function(w){ return hay.indexOf(w)>=0; }); }

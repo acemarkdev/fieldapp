@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.100.0';
+export const APP_VERSION = '1.101.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.101.0', date: '2026-12-04', changes: [
+    'Production time ▸ Now running: a Stop button on each running task (Acemark and WEM). It ends the worker’s entry at this moment, marks it as corrected by you, and records it in the change log; the time can be corrected in Time entries (for WEM also the quantity done).',
+  ] },
   { version: '1.100.0', date: '2026-12-02', changes: [
     'Job costs: monday invoices are no longer booked onto the Z jobs. Job costs fills itself only from the RW (Subiekt), the sales invoices and the labour logged on the phone; glass, transport, extras and the rest are typed by the user. The lines booked from monday before stay as they are — the costs sync no longer changes or removes them, and they can now be edited or deleted like a typed line (or excluded). In the Job P&L those rows read “typed in Job costs”.',
   ] },
