@@ -9,3 +9,8 @@ node_modules/
 
 # Apple push / signing keys — never in the repo or in a build upload (they live on EAS)
 *.p8
+# EAS credentials downloaded for a manual change (signing certificate, provisioning profiles) — never commit
+credentials.json
+credentials/
+*.p12
+*.mobileprovision
