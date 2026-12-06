@@ -98,4 +98,7 @@
 //   permission and registers with the office; leave requests notify the approver (the board for a board member), sick
 //   leave the manager, decisions the employee; tapping one opens Urlopy. Android also needs Firebase (google-services.json
 //   + the FCM key on EAS). Needs office 1.104.0 and migration 0127. Over-the-air updates from now go to 0.79.0 installs.
-export const APP_VERSION = '0.79.0';
+// 0.79.1 — Urlopy for every role, not only production: admin, office, warehouse… get an "Urlopy" button in the top bar
+//   (with the number waiting) when they are set up for leave or approve someone — their own leave and "Do akceptacji";
+//   a tapped leave notification opens it. Over the air on 0.79.0.
+export const APP_VERSION = '0.79.1';

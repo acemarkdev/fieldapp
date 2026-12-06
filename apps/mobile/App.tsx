@@ -22,6 +22,8 @@ import TimeScreen from './src/screens/TimeScreen';
 import WarehouseScreen from './src/screens/WarehouseScreen';
 import ShipmentsScreen from './src/screens/ShipmentsScreen';
 import ProductionShell from './src/screens/ProductionShell';
+import LeaveScreen, { leaveStatus } from './src/screens/LeaveScreen';
+import { onOpenScreen, launchScreen } from './src/lib/push';
 import { officeUrl } from './src/lib/crewLogic';
 import CrewScreen from './src/screens/CrewScreen';
 import { APP_VERSION } from './src/lib/version';
@@ -51,6 +53,12 @@ export default function App() {
   const [demoEmail, setDemoEmail] = useState<string | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [crewMode, setCrewMode] = useState(false);   // admin: the ACE Scaffolding crew screen
+  // Urlopy for the roles without the production tabs (admin, office, warehouse…): a button in the top bar when this person
+  // is set up for leave or approves someone; a tapped leave notification opens it too
+  const [leaveMode, setLeaveMode] = useState(false), [leave, setLeave] = useState({ show: false, waiting: 0 });
+  const hasLeaveTab = role === 'production' || role === 'production_manager' || role === 'production_lead';
+  useEffect(() => { if (!role || demo || hasLeaveTab) { setLeave({ show: false, waiting: 0 }); return; } leaveStatus().then(setLeave); }, [role, demo, leaveMode]);
+  useEffect(() => { if (hasLeaveTab || !role) return; launchScreen().then((sc) => { if (sc === 'leave') setLeaveMode(true); }); return onOpenScreen((sc) => { if (sc === 'leave') setLeaveMode(true); }); }, [role]);
   const { width } = useWindowDimensions();
   const isTablet = width >= 768; // phones get the stepper, tablets the full grid
 
@@ -105,7 +113,8 @@ export default function App() {
     <SafeAreaView style={s.fill} edges={['top', 'bottom']}>
       <StatusBar barStyle="light-content" />
       <View style={s.topbar}>
-        <Text style={s.brand}>ACE<Text style={s.brandB}>GROUP</Text> <Text style={s.field}>Field · v{APP_VERSION}{role ? ` · ${role}` : ''}</Text></Text>
+        <Text style={[s.brand, { flex: 1 }]} numberOfLines={1}>ACE<Text style={s.brandB}>GROUP</Text> <Text style={s.field}>Field · v{APP_VERSION}{role ? ` · ${role}` : ''}</Text></Text>
+        {leave.show && !hasLeaveTab ? <TouchableOpacity onPress={() => setLeaveMode(!leaveMode)} style={{ marginRight: 14 }}><Text style={s.signout}>{leaveMode ? '‹ Wróć' : 'Urlopy' + (leave.waiting ? ' (' + leave.waiting + ')' : '')}</Text></TouchableOpacity> : null}
         <TouchableOpacity onPress={() => (demo ? exitDemo() : unregisterPush().finally(() => supabase.auth.signOut()))}>
           <Text style={s.signout}>{demo ? 'Exit demo' : 'Sign out'}</Text>
         </TouchableOpacity>
@@ -130,7 +139,7 @@ export default function App() {
           ))}
         </View>
       )}
-      <View style={s.fill}>
+      {leaveMode && !hasLeaveTab ? <View style={s.fill}><LeaveScreen /></View> : <View style={s.fill}>
         {role === 'admin' && !demo && !job ? (
           <TouchableOpacity onPress={() => setCrewMode(!crewMode)} style={{ paddingVertical: 6, alignItems: 'center', backgroundColor: C.soft }}>
             <Text style={{ color: C.purple, fontWeight: '800' }}>{crewMode ? '‹ Back to the jobs' : 'ACE Scaffolding — crew screen ›'}</Text>
@@ -163,7 +172,7 @@ export default function App() {
               : itemId
                 ? <ItemDetailScreen key={itemId} id={itemId} role={role} onEditItem={setEditingItem} onOpenItem={(nid) => setItemId(nid)} onBack={() => setItemId(null)} onChanged={() => {}} />
                 : <ItemsScreen job={job} role={role} teamId={teamId} onBack={() => { setJob(null); setItemId(null); setCreating(false); setEditingPending(null); setEditingItem(null); setViewingPlan(false); setMapping(false); }} onOpen={setItemId} onNew={() => (demo ? demoBlock('Creating items') : setCreating(true))} onEditPending={setEditingPending} onPlan={() => setViewingPlan(true)} onMap={() => (demo ? demoBlock('Mapping') : setMapping(true))} />}
-      </View>
+      </View>}
       {quoting && <QuoteModal email={demoEmail || ''} onClose={() => setQuoting(false)} />}
     </SafeAreaView>
     </SafeAreaProvider>

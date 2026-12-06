@@ -20,7 +20,11 @@ async function call(path: string, method = 'GET', body?: unknown): Promise<any> 
 }
 
 /** How many requests wait for this person's decision (the number on the Urlopy tab); 0 when leave is not set up. */
-export async function leaveToApprove(): Promise<number> { try { const d = await call('/api/leave?year=' + new Date().getFullYear()); return d.toApprove?.length ?? 0; } catch { return 0; } }
+export async function leaveToApprove(): Promise<number> { return (await leaveStatus()).waiting; }
+/** For the other roles' top bar: whether to offer Urlopy at all (set up for leave, or approving someone) and how many wait. */
+export async function leaveStatus(): Promise<{ show: boolean; waiting: number }> {
+  try { const d = await call('/api/leave?year=' + new Date().getFullYear()); const w = d.toApprove?.length ?? 0; return { show: !!d.me || !!d.isManager || w > 0, waiting: w }; } catch { return { show: false, waiting: 0 }; }
+}
 
 export default function LeaveScreen() {
   const [d, setD] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
