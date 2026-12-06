@@ -25,6 +25,7 @@ import ProductionShell from './src/screens/ProductionShell';
 import { officeUrl } from './src/lib/crewLogic';
 import CrewScreen from './src/screens/CrewScreen';
 import { APP_VERSION } from './src/lib/version';
+import { setupPush, registerPush, unregisterPush } from './src/lib/push';
 import type { Pending } from './src/lib/offline';
 import { can, isFitter } from './src/lib/permissions';
 
@@ -54,6 +55,7 @@ export default function App() {
   const isTablet = width >= 768; // phones get the stepper, tablets the full grid
 
   useEffect(() => {
+    setupPush();   // notifications while the app is open, and taps on them
     supabase.auth.getSession().then(({ data }: { data: { session: Session | null } }) => { setSession(data.session); setReady(true); });
     const { data: sub } = supabase.auth.onAuthStateChange((_e: unknown, s: Session | null) => setSession(s));
     return () => sub.subscription.unsubscribe();
@@ -79,6 +81,7 @@ export default function App() {
       }
       if (cancelled) return;
       setRole(row?.role ?? null);
+      if (row?.role && !demo) registerPush();   // this phone gets the user's notifications (leave …)
       setTeamId(row?.team_id ?? null);
     })();
     return () => { cancelled = true; };
@@ -103,7 +106,7 @@ export default function App() {
       <StatusBar barStyle="light-content" />
       <View style={s.topbar}>
         <Text style={s.brand}>ACE<Text style={s.brandB}>GROUP</Text> <Text style={s.field}>Field · v{APP_VERSION}{role ? ` · ${role}` : ''}</Text></Text>
-        <TouchableOpacity onPress={() => (demo ? exitDemo() : supabase.auth.signOut())}>
+        <TouchableOpacity onPress={() => (demo ? exitDemo() : unregisterPush().finally(() => supabase.auth.signOut()))}>
           <Text style={s.signout}>{demo ? 'Exit demo' : 'Sign out'}</Text>
         </TouchableOpacity>
       </View>

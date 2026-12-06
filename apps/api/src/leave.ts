@@ -12,6 +12,7 @@
 //   • A request goes to the employee's manager; a board member's to any board member, himself included.
 import { db } from './supabase';
 import { plHolidays } from './prodReporting';
+import { sendPush } from './push';
 
 export type Result<T = {}> = ({ ok: true } & T) | { ok: false; status: number; error: string };
 const fail = (status: number, error: string): Result<any> => ({ ok: false, status, error });
@@ -176,6 +177,7 @@ export async function addRequest(tenantId: string, actor: Actor, b: any): Promis
   const f = requestFields(b, L.emp, L.reqs, L.balOf, L.off, actor.hrEdit && uid !== actor.id); if (!f.ok) return f;
   const { data, error } = await db().from('leave_requests').insert({ tenant_id: tenantId, user_id: uid, ...f.req, created_by: actor.name }).select('id,status').single();
   if (error) throw error;
+  await notifyNew(tenantId, uid, L.emp, f.req);
   return { ok: true, id: data.id, status: data.status };
 }
 export async function decideRequest(tenantId: string, actor: Actor, id: string, approve: boolean, note: unknown): Promise<Result<{ user_id: string }>> {
@@ -188,6 +190,8 @@ export async function decideRequest(tenantId: string, actor: Actor, id: string, 
   if (r.user_id === actor.id && !me.data?.is_board && !actor.hrEdit) return fail(403, 'You cannot approve your own request.');
   const { error: e2 } = await db().from('leave_requests').update({ status: approve ? 'approved' : 'rejected', decided_by: actor.name, decided_at: new Date().toISOString(), decision_note: clean(note).slice(0, 300) || null }).eq('id', id).eq('status', 'submitted');
   if (e2) throw e2;
+  const n = clean(note);
+  await sendPush(tenantId, [r.user_id], { title: approve ? 'Urlop zatwierdzony' : 'Wniosek urlopowy odrzucony', body: leaveLine(r) + (n ? ' — ' + n : '') + ' (' + actor.name + ')', data: { screen: 'leave' } });
   return { ok: true, user_id: r.user_id };
 }
 /** The employee cancels a request still waiting; HR can cancel any (e.g. approved leave not taken). */
@@ -198,6 +202,22 @@ export async function cancelRequest(tenantId: string, actor: Actor, id: string):
   if (r.status === 'cancelled' || r.status === 'rejected') return fail(409, 'This request is no longer active.');
   const { error: e2 } = await db().from('leave_requests').update({ status: 'cancelled', decided_by: actor.name, decided_at: new Date().toISOString() }).eq('id', id);
   if (e2) throw e2; return { ok: true };
+}
+// ---- push notifications (best effort: a failed push never fails the request) --------------------------------------
+/** "Urlop wypoczynkowy · 05.05.2027 – 07.05.2027 (3 dni)" */
+export function leaveLine(r: { type: string; date_from: string; date_to: string; days: number | string }): string {
+  const d = (x: string) => String(x).slice(8, 10) + '.' + String(x).slice(5, 7) + '.' + String(x).slice(0, 4), n = Number(r.days);
+  return (TYPE_LABEL[r.type as LeaveType] ?? r.type) + ' · ' + (r.date_from === r.date_to ? d(r.date_from) : d(r.date_from) + ' – ' + d(r.date_to)) + ' (' + String(n).replace('.', ',') + ' ' + (n === 1 ? 'dzień' : 'dni') + ')';
+}
+async function notifyNew(tenantId: string, uid: string, e: Employee, q: NewReq): Promise<void> {
+  try {
+    const u = await db().from('app_users').select('name,email').eq('id', uid).maybeSingle();
+    const who = (u.data as any)?.name || (u.data as any)?.email || '';
+    let to: (string | null)[] = [q.approver_id];
+    if (q.status === 'recorded') to = [e.manager_id];   // sick leave: the manager is told, nothing to approve
+    else if (!q.approver_id) { const b = await db().from('leave_employees').select('user_id').eq('tenant_id', tenantId).eq('is_board', true).eq('active', true); to = (b.data ?? []).map((x: any) => x.user_id).filter((x: string) => x !== uid); }
+    await sendPush(tenantId, to, q.status === 'recorded' ? { title: 'Zgłoszone L4', body: who + ': ' + leaveLine(q), data: { screen: 'leave' } } : { title: 'Nowy wniosek urlopowy', body: who + ': ' + leaveLine(q), data: { screen: 'leave' } });
+  } catch (err: any) { console.error('[leave push]', err?.message ?? err); }
 }
 // ---- HR set-up -----------------------------------------------------------------------------------------------------
 export async function saveEmployee(tenantId: string, userId: string, b: any): Promise<Result> {

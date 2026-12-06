@@ -7,9 +7,12 @@ import { C } from '../lib/theme';
 import TimeScreen from './TimeScreen';
 import ShipmentsScreen from './ShipmentsScreen';
 import LeaveScreen, { leaveToApprove } from './LeaveScreen';
+import { onOpenScreen, launchScreen } from '../lib/push';
 
 export default function ProductionShell() {
   const [tab, setTab] = useState<'time' | 'ship' | 'leave'>('time'), [waiting, setWaiting] = useState(0);
+  // a tapped leave notification opens Urlopy (also when it started the app)
+  useEffect(() => { launchScreen().then((sc) => { if (sc === 'leave') setTab('leave'); }); return onOpenScreen((sc) => { if (sc === 'leave') setTab('leave'); }); }, []);
   useEffect(() => { const f = () => { leaveToApprove().then(setWaiting); }; f(); const sub = AppState.addEventListener('change', (st) => { if (st === 'active') f(); }); return () => sub.remove(); }, [tab]);
   return (
     <View style={s.fill}>

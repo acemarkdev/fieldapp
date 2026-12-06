@@ -94,4 +94,8 @@
 //   year with the 30.09 deadline, na żądanie, opieka, siła wyższa, L4 days), a request with the days tapped in a month
 //   calendar (working days counted live), Zgłoś L4, own requests with cancel; managers also get "Do akceptacji" (approve /
 //   reject with a reason; the number on the tab). Needs office 1.102.0 and migration 0126. Over the air on 0.76.0.
-export const APP_VERSION = '0.78.0';
+// 0.79.0 — STORE BUILD (native change): push notifications (expo-notifications). After signing in the phone asks once for
+//   permission and registers with the office; leave requests notify the approver (the board for a board member), sick
+//   leave the manager, decisions the employee; tapping one opens Urlopy. Android also needs Firebase (google-services.json
+//   + the FCM key on EAS). Needs office 1.104.0 and migration 0127. Over-the-air updates from now go to 0.79.0 installs.
+export const APP_VERSION = '0.79.0';

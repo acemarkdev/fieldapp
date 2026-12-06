@@ -2,7 +2,7 @@
   "expo": {
     "name": "FitAWindow",
     "slug": "ace-field",
-    "version": "0.76.0",
+    "version": "0.79.0",
     "orientation": "portrait",
     "scheme": "acefield",
     "userInterfaceStyle": "light",
@@ -40,6 +40,12 @@
       "bundler": "metro"
     },
     "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#3a2b72"
+        }
+      ],
       [
         "expo-image-picker",
         {

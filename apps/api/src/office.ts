@@ -31,6 +31,7 @@ import { colReady } from './schemaReady';
 import { wemReady, listCatalog as listWemCatalog, importCatalog as importWemCatalog, updateCatalogRow as updateWemCatalogRow, addCatalogRow as addWemCatalogRow, listOrders as listWemOrders, saveOrder as saveWemOrder, setOrderTasksActive as setWemOrderActive } from './wemTasks';
 import { reportingLevel as prodReportingLevel, setHoursPerDay as setProdHoursPerDay } from './prodReporting';
 import { analyse as analyseWem, wemExportRows, WEM_EXPORT_HEAD } from './wemAnalysis';
+import { registerToken as registerPushToken, removeToken as removePushToken } from './push';
 import { leaveView, addRequest as addLeaveRequest, decideRequest as decideLeave, cancelRequest as cancelLeave, saveEmployee as saveLeaveEmployee, saveBalance as saveLeaveBalance, setCompanyDay as setLeaveCompanyDay } from './leave';
 import { orderPapers, latestQuotes, addDoc, deleteDoc, addQuote, updateQuote, deleteQuote, syncOrder as syncOrderFromQuotes, papersReady } from './finOrderPapers';
 import { listCustomers as listOrderCustomers, createCustomer, updateCustomer, customersReady, COUNTRIES, countryCode, splitOrderRef, buildOrderRef, peekOrderNumber, takeOrderNumber, setNextOrderNumber, codeTaken } from './finCustomers';
@@ -862,6 +863,12 @@ const server = createServer(async (req, res) => {
     // The Scaffolding office role uses only the Scaffolding pages; a scaffolder only the phone (crew) routes.
     if ((ctx.role === 'scaffolding' || ctx.role === 'scaffolder') && p !== '/api/me') { send(res, 403, { error: 'Not allowed.' }); return; }
 
+    // the phone's push token (Expo), registered after signing in; removed on signing out
+    if (p === '/api/push/register' && (req.method === 'POST' || req.method === 'DELETE') && ctx.role !== 'customer') {
+      const b = await readJson(req);
+      if (req.method === 'DELETE') { await removePushToken(b.token); send(res, 200, { ok: true }); return; }
+      const r = await registerPushToken(ctx.tenant_id, ctx.id, b.token, b.platform); send(res, r.ok ? 200 : 400, r.ok ? { ok: true } : { error: r.error }); return;
+    }
     if (p === '/api/me') { send(res, 200, { businesses: userBusinesses(ctx.role, await getUserBusinesses(ctx.id)), apps: appLevels(ctx.role, appOverrides), id: ctx.id, name: ctx.name, role: ctx.role, client_code: ctx.client_code ?? null, team_id: (ctx as any).team_id ?? null, language: await getUserLanguage(ctx.id) }); return; }
 
     // ---- Customer portal (role 'customer' only): their own client's jobs + the rate-free PDF ----

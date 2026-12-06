@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.103.0';
+export const APP_VERSION = '1.104.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.104.0', date: '2026-12-06', changes: [
+    'Push notifications to the phone app (store build 0.79.0): a phone registers after signing in. Leave: a new request goes to the approver (a board member’s to the other board members), recorded sick leave to the manager, and the decision — approved or rejected, with the reason — to the employee; tapping it opens Urlopy. Needs migration 0127.',
+  ] },
   { version: '1.103.0', date: '2026-12-06', changes: [
     'Production time ▸ Reporting level: approved leave and recorded sick days (the Leave tab) are taken out of each worker’s available time, and the company’s days off (e.g. 4 May and 31 December 2027) are not working days for anyone. A cell shows L / S for the leave and sick days in the month, the detail “Away (not counted)”, and those days are no longer listed as days without an entry. A request still waiting counts as available.',
   ] },
