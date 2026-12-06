@@ -31,6 +31,7 @@ import { colReady } from './schemaReady';
 import { wemReady, listCatalog as listWemCatalog, importCatalog as importWemCatalog, updateCatalogRow as updateWemCatalogRow, addCatalogRow as addWemCatalogRow, listOrders as listWemOrders, saveOrder as saveWemOrder, setOrderTasksActive as setWemOrderActive } from './wemTasks';
 import { reportingLevel as prodReportingLevel, setHoursPerDay as setProdHoursPerDay } from './prodReporting';
 import { analyse as analyseWem, wemExportRows, WEM_EXPORT_HEAD } from './wemAnalysis';
+import { leaveView, addRequest as addLeaveRequest, decideRequest as decideLeave, cancelRequest as cancelLeave, saveEmployee as saveLeaveEmployee, saveBalance as saveLeaveBalance, setCompanyDay as setLeaveCompanyDay } from './leave';
 import { orderPapers, latestQuotes, addDoc, deleteDoc, addQuote, updateQuote, deleteQuote, syncOrder as syncOrderFromQuotes, papersReady } from './finOrderPapers';
 import { listCustomers as listOrderCustomers, createCustomer, updateCustomer, customersReady, COUNTRIES, countryCode, splitOrderRef, buildOrderRef, peekOrderNumber, takeOrderNumber, setNextOrderNumber, codeTaken } from './finCustomers';
 import { statutoryData, writedownField, setWritedown } from './perfStatutory';
@@ -873,9 +874,10 @@ const server = createServer(async (req, res) => {
       if (!allowedForCustomer) { send(res, 403, { error: 'Not allowed.' }); return; }
     }
     // ---- Production: workers use the phone app only; the manager the Production pages only ----
-    if (ctx.role === 'warehouse' && p !== '/api/me' && p !== '/api/shipments' && !p.startsWith('/api/shipments/') && !(finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission')) { send(res, 403, { error: 'Not allowed.' }); return; }
-    if (ctx.role === 'production' && p !== '/api/me' && p !== '/api/shipments' && !p.startsWith('/api/shipments/') && !(finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission')) { send(res, 403, { error: 'Not allowed.' }); return; }
-    if ((ctx.role === 'production_manager' || ctx.role === 'production_lead') && !(p === '/api/me' || (finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission') || p === '/api/production' || p.startsWith('/api/production/') || p.startsWith('/api/cortizo/') || p === '/api/shipments' || p.startsWith('/api/shipments/'))) { send(res, 403, { error: 'Not allowed.' }); return; }
+    const leaveRoute = p === '/api/leave' || p.startsWith('/api/leave/');
+    if (ctx.role === 'warehouse' && p !== '/api/me' && !leaveRoute && p !== '/api/shipments' && !p.startsWith('/api/shipments/') && !(finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission')) { send(res, 403, { error: 'Not allowed.' }); return; }
+    if (ctx.role === 'production' && p !== '/api/me' && !leaveRoute && p !== '/api/shipments' && !p.startsWith('/api/shipments/') && !(finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission')) { send(res, 403, { error: 'Not allowed.' }); return; }
+    if ((ctx.role === 'production_manager' || ctx.role === 'production_lead') && !(p === '/api/me' || leaveRoute || (finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission') || p === '/api/production' || p.startsWith('/api/production/') || p.startsWith('/api/cortizo/') || p === '/api/shipments' || p.startsWith('/api/shipments/'))) { send(res, 403, { error: 'Not allowed.' }); return; }
     // Production time ▸ API access: the keys an external system uses (admin only; a key is shown once)
     if (p === '/api/time-api/keys' || p.startsWith('/api/time-api/keys/')) {
       if (ctx.role !== 'admin') { send(res, 403, { error: 'Only an admin manages API keys.' }); return; }
@@ -903,6 +905,31 @@ const server = createServer(async (req, res) => {
       if (!r.ok) { send(res, r.status, { error: r.error }); return; }
       audit(ctx, 'clockify.import', null, null, `Clockify import ${String(b.file_name ?? '').slice(0, 80)}: ${r.added} entries, ${r.hours} h (${r.days.join(', ')})`);
       send(res, 200, r); return;
+    }
+    // ---- Leave (urlopy): own requests for everyone set up; the team's for managers; everything for HR ----
+    if (leaveRoute) {
+      const lv = appLevel(ctx.role, 'hr.leave', appOverrides), actor = { id: ctx.id, name: ctx.name, isHr: lv !== 'off', hrEdit: lv === 'edit' };
+      const parts = p.split('/'), a = parts[3] ?? '', id = parts[4] ?? '', sub = parts[5] ?? '';
+      try {
+        if (!a && req.method === 'GET') { const y = Number(url.searchParams.get('year')) || new Date().getFullYear(); send(res, 200, await leaveView(ctx.tenant_id, actor, y)); return; }
+        if (a === 'requests' && !id && req.method === 'POST') {
+          const r = await addLeaveRequest(ctx.tenant_id, actor, await readJson(req)); if (!r.ok) { send(res, r.status, { error: r.error }); return; }
+          audit(ctx, 'leave.request', 'leave', r.id, r.status === 'recorded' ? 'Recorded sick leave' : 'Asked for leave'); send(res, 200, r); return;
+        }
+        if (a === 'requests' && id && sub === 'decide' && req.method === 'POST') {
+          const b = await readJson(req), yes = b.approve !== false, r = await decideLeave(ctx.tenant_id, actor, id, yes, b.note); if (!r.ok) { send(res, r.status, { error: r.error }); return; }
+          audit(ctx, yes ? 'leave.approve' : 'leave.reject', 'leave', id, (yes ? 'Approved' : 'Rejected') + ' a leave request'); send(res, 200, { ok: true }); return;
+        }
+        if (a === 'requests' && id && sub === 'cancel' && req.method === 'POST') {
+          const r = await cancelLeave(ctx.tenant_id, actor, id); if (!r.ok) { send(res, r.status, { error: r.error }); return; }
+          audit(ctx, 'leave.cancel', 'leave', id, 'Cancelled a leave request'); send(res, 200, { ok: true }); return;
+        }
+        if (!actor.hrEdit) { send(res, 403, { error: 'Only HR can change the leave set-up.' }); return; }
+        if (a === 'employees' && id && req.method === 'PUT') { const r = await saveLeaveEmployee(ctx.tenant_id, id, await readJson(req)); if (!r.ok) { send(res, r.status, { error: r.error }); return; } audit(ctx, 'leave.employee', 'leave', id, 'Changed a person’s leave set-up'); send(res, 200, { ok: true }); return; }
+        if (a === 'balances' && id && req.method === 'PUT') { const r = await saveLeaveBalance(ctx.tenant_id, ctx.name, id, await readJson(req)); if (!r.ok) { send(res, r.status, { error: r.error }); return; } audit(ctx, 'leave.balance', 'leave', id, 'Entered a leave balance'); send(res, 200, { ok: true }); return; }
+        if (a === 'calendar' && req.method === 'PUT') { const r = await setLeaveCompanyDay(ctx.tenant_id, await readJson(req)); if (!r.ok) { send(res, r.status, { error: r.error }); return; } audit(ctx, 'leave.calendar', null, null, 'Changed the company days off'); send(res, 200, { ok: true }); return; }
+      } catch (e: any) { if (/leave_(employees|balances|requests|calendar)/.test(String(e?.message ?? ''))) { send(res, 409, { error: 'Leave needs migration 0126 first.' }); return; } throw e; }
+      send(res, 404, { error: 'Not found.' }); return;
     }
     if (p === '/api/production' || p.startsWith('/api/production/')) {
       if (!allow('time.manage')) return;
@@ -4876,6 +4903,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       </div></div>
       <div class="grp" id="grp_production"><button class="grpbtn" id="grpbtn_production" onclick="toggleGrp('production')">Production \u25be</button><div class="grpmenu" id="menu_production">
         <button id="tabProd" class="tab" style="display:none" onclick="showTab('prod')">Production time</button>
+        <button id="tabLeave" class="tab" style="display:none" onclick="showTab('leave')">Leave (urlopy)</button>
         <button id="tabCortizo" class="tab" style="display:none" onclick="showTab('cortizo')">Cortizo profiles</button>
         <button id="tabWh" class="tab" style="display:none" onclick="showTab('finwh')">Warehouse issues &amp; returns</button>
       </div></div>
@@ -5412,6 +5440,14 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <main style="max-width:1400px">
       <div class="titlerow"><div><h2>Warehouse issues &amp; returns</h2><div class="sub" data-th="wh_desc">What the warehouse issued for each Z order and what came back from production, logged on the phone (Warehouse role: scan or type the Subiekt symbol, quantity and location). Select the rows and <b>Export to Excel</b> for Subiekt: one sheet per Z order and document &mdash; <b>RW</b> for the issues, <b>PW</b> for the returns &mdash; with Symbol, Name, Quantity and Unit (the same symbol added up), a <b>Zużycie</b> sheet (issued &minus; returned per Z and symbol) and a sheet with every row. Exported rows are stamped with the export number and disappear from the phones. Click a row that is not exported yet to correct it.</div></div></div>
       <div id="wh_body" style="margin-top:12px"></div>
+    </main>
+  </div>
+  <div id="leaveView" style="display:none">
+    <main style="max-width:1300px">
+      <div class="titlerow"><div><h2>Leave (urlopy)</h2><div class="sub">Days off under Polish law: requests go to the employee’s manager (a board member’s to the board); sick leave is recorded. Working days only — weekends, public holidays and company days off are not counted.</div></div>
+        <div style="align-self:center"><select id="lv_year" class="tinput"></select></div></div>
+      <div class="chips" id="lv_chips" style="margin:12px 0"></div>
+      <div id="lv_body"><div class="empty">Loading…</div></div>
     </main>
   </div>
   <div id="prodView" style="display:none">
@@ -7974,6 +8010,156 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
         document.getElementById('sb_keyout').innerHTML='<div class="sub" style="margin:0 0 4px;color:#b45309;font-weight:700">'+esc(TR('Copy the key now — it is shown only once.'))+'</div><input class="tinput" readonly style="width:100%;font-family:ui-monospace,Menlo,monospace" value="'+av(x.key)+'" onclick="this.select()">'; if(SB.d)SB.d.hasKey=true;
       }catch(e){ tShow(e.message||'Could not save'); } };
   }
+  // ---- Leave (urlopy): my leave, to approve, team dashboard, calendar, employees (HR), company days off (HR) ----
+  var LV={d:null,tab:'me',year:new Date().getFullYear(),month:null};
+  var LV_ST={submitted:['Waiting','#fff1e0','#b45309'],approved:['Approved','#dcfce7','#15803d'],rejected:['Rejected','#fee4e2','#b42318'],cancelled:['Cancelled','#eee','#6b6880'],recorded:['Recorded','#e0f2fe','#0369a1']};
+  var LV_COL={annual:'#16a34a',on_demand:'#22c55e',child_care:'#0ea5e9',force_majeure:'#6366f1',carer:'#8b5cf6',occasional:'#14b8a6',unpaid:'#94a3b8',sick:'#ef4444',other:'#f59e0b'};
+  function lvPill(st){ var x=LV_ST[st]||[st,'#eee','#333']; return '<span class="pill" style="background:'+x[1]+';color:'+x[2]+'">'+esc(TR(x[0]))+'</span>'; }
+  function lvType(k){ var t=((LV.d&&LV.d.types)||[]).filter(function(x){ return x.key===k; })[0]; return t?t.label:k; }
+  function lvDate(d){ return d?d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4):''; }
+  function lvSpan(r){ return r.date_from===r.date_to?lvDate(r.date_from):lvDate(r.date_from)+' \u2013 '+lvDate(r.date_to); }
+  // working days in a range, from the days off the server sends (public holidays and company days off)
+  function lvWork(a,b){ if(!a||!b||b<a)return 0; var off={}; (LV.d.daysOff||[]).forEach(function(x){ off[x]=1; }); var n=0, d=new Date(a+'T12:00:00Z'), e=new Date(b+'T12:00:00Z');
+    for(var i=0;d<=e&&i<800;i++){ var w=d.getUTCDay(), k=d.toISOString().slice(0,10); if(w!==0&&w!==6&&!off[k])n++; d.setUTCDate(d.getUTCDate()+1); } return n; }
+  async function loadLeave(keep){
+    var ys=document.getElementById('lv_year'); if(!ys.options.length){ var y0=new Date().getFullYear(); [y0-1,y0,y0+1].forEach(function(y){ ys.insertAdjacentHTML('beforeend','<option'+(y===LV.year?' selected':'')+'>'+y+'</option>'); }); ys.onchange=function(){ LV.year=+ys.value; loadLeave(); }; }
+    try{ var r=await api('/api/leave?year='+LV.year); var d=await r.json(); if(!r.ok)throw new Error(d.error||'Could not load'); LV.d=d; }
+    catch(e){ document.getElementById('lv_body').innerHTML='<div class="empty">'+esc(TR(e.message||'Could not load'))+'</div>'; return; }
+    var d=LV.d, tabs=[];
+    if(d.me)tabs.push(['me','My leave']);
+    if(d.toApprove.length||d.isManager||d.hrEdit)tabs.push(['approve','To approve ('+d.toApprove.length+')']);
+    if(d.isManager||d.isHr)tabs.push(['team','Team — balances'],['cal','Calendar']);
+    if(d.isHr)tabs.push(['emp','Employees'],['days','Company days off']);
+    if(!tabs.some(function(t){ return t[0]===LV.tab; }))LV.tab=tabs.length?tabs[0][0]:'me';
+    document.getElementById('lv_chips').innerHTML=tabs.map(function(t){ return '<button class="chip'+(LV.tab===t[0]?' on':'')+'" data-lvt="'+t[0]+'">'+esc(TR(t[1]))+'</button>'; }).join('');
+    document.querySelectorAll('[data-lvt]').forEach(function(b){ b.onclick=function(){ LV.tab=b.getAttribute('data-lvt'); loadLeave(true); }; });
+    var box=document.getElementById('lv_body');
+    if(!tabs.length){ box.innerHTML='<div class="card2" style="padding:18px">'+esc(TR('You are not set up for leave yet — ask HR.'))+'</div>'; return; }
+    ({me:lvMe,approve:lvApprove,team:lvTeam,cal:lvCal,emp:lvEmp,days:lvDays})[LV.tab](box);
+  }
+  function lvCard(label,big,sub,col){ return '<div class="card2" style="padding:12px 16px;flex:1;min-width:150px"><div style="font-size:11px;font-weight:800;color:#9a97ad;letter-spacing:.5px">'+esc(TR(label))+'</div><div style="font-size:24px;font-weight:800;margin-top:4px'+(col?';color:'+col:'')+'">'+big+'</div>'+(sub?'<div class="sub" style="margin:2px 0 0">'+sub+'</div>':'')+'</div>'; }
+  function lvReqTable(list,withName,actions){
+    return '<div class="card2" style="overflow:auto"><table class="fjl"><thead><tr>'+(withName?'<th>'+esc(TR('EMPLOYEE'))+'</th>':'')+'<th>'+esc(TR('DATES'))+'</th><th>'+esc(TR('TYPE'))+'</th><th style="text-align:right">'+esc(TR('DAYS'))+'</th><th>'+esc(TR('STATUS'))+'</th><th>'+esc(TR('APPROVER'))+'</th><th>'+esc(TR('COMMENT'))+'</th><th></th></tr></thead><tbody>'
+      +(list.map(function(r){ return '<tr>'+(withName?'<td style="font-weight:700">'+esc(r.name)+'</td>':'')+'<td style="white-space:nowrap">'+esc(lvSpan(r))+'</td><td><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:'+(LV_COL[r.type]||'#999')+';margin-right:5px"></span>'+esc(TR(lvType(r.type)))+(r.event?'<div class="sub" style="margin:0">'+esc(((LV.d.events||[]).filter(function(e){ return e.key===r.event; })[0]||{}).label||r.event)+'</div>':'')+'</td><td class="r">'+pvNum(r.days)+'</td><td>'+lvPill(r.status)+(r.decided_by&&r.status!=='submitted'?'<div class="sub" style="margin:0">'+esc(r.decided_by)+'</div>':'')+'</td><td>'+esc(r.type==='sick'?'\u2014':r.approver||'')+'</td><td>'+esc(r.comment||'')+(r.decision_note?'<div class="sub" style="margin:0;color:#b45309">'+esc(r.decision_note)+'</div>':'')+'</td><td style="white-space:nowrap">'+actions(r)+'</td></tr>'; }).join('')||'<tr><td colspan="8" class="sub" style="padding:14px">'+esc(TR('No requests.'))+'</td></tr>')+'</tbody></table></div>';
+  }
+  function lvWire(box){
+    box.querySelectorAll('[data-lvc]').forEach(function(a){ a.onclick=async function(){ if(!fConfirm(TR('Cancel this request?')))return; try{ var r=await api('/api/leave/requests/'+encodeURIComponent(a.getAttribute('data-lvc'))+'/cancel',{method:'POST',body:'{}'}); var x=await r.json(); if(!r.ok)throw new Error(x.error); tShow('Cancelled'); }catch(e){ fAlert(e.message||'Could not save'); } loadLeave(true); }; });
+    box.querySelectorAll('[data-lvd]').forEach(function(a){ a.onclick=async function(){ var yes=a.getAttribute('data-on')==='1', note='';
+      if(!yes){ note=prompt(TR('Reason for rejecting (the employee sees it):'),''); if(note===null)return; }
+      try{ var r=await api('/api/leave/requests/'+encodeURIComponent(a.getAttribute('data-lvd'))+'/decide',{method:'POST',body:JSON.stringify({approve:yes,note:note})}); var x=await r.json(); if(!r.ok)throw new Error(x.error); tShow(yes?'Approved':'Rejected'); }catch(e){ fAlert(e.message||'Could not save'); } loadLeave(true); }; });
+  }
+  function lvMe(box){
+    var d=LV.d, B=d.me.balance, L=d.me.lastYear, T0=B.byType||{}, e=d.me.employee;
+    var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px">'
+      +lvCard('ANNUAL LEAVE LEFT · '+d.year,pvNum(B.remaining)+' '+esc(TR('days')),esc(T('allowance {0}{1} + carried over {2} − used before {3} − approved {4} − waiting {5}',B.allowance,B.prorata?' ('+TR('pro rata')+')':'',pvNum(B.carryover),pvNum(B.usedBefore),pvNum(B.approved),pvNum(B.pending))),B.remaining<0?'#b42318':'#15803d')
+      +(B.carryover?lvCard('FROM '+(d.year-1),pvNum(B.carryLeft)+' '+esc(TR('days')),esc(T('of {0} carried over — use by 30.09.{1}',pvNum(B.carryover),d.year)),B.carryLeft>0?'#b45309':''):'')
+      +lvCard('ON DEMAND',(T0.on_demand?T0.on_demand.approved+T0.on_demand.pending:0)+' / 4',esc(TR('out of the annual leave')))
+      +(e.children_u14?lvCard('CHILD CARE (ART. 188)',(T0.child_care.approved+T0.child_care.pending)+' / 2',''):'')
+      +lvCard('FORCE MAJEURE',(T0.force_majeure.approved+T0.force_majeure.pending)+' / 2',esc(TR('paid 50%')))
+      +lvCard('SICK DAYS',pvNum(B.sick),esc(TR('recorded, working days')))+'</div>';
+    h+='<div style="display:flex;gap:8px;margin:0 0 10px"><button class="add" id="lv_new">'+esc(TR('+ Request leave'))+'</button><button class="pobtn" id="lv_sick">'+esc(TR('Record sick leave'))+'</button></div>';
+    h+=lvReqTable(d.myRequests,false,function(r){ return (r.status==='submitted'||r.status==='recorded')?'<a class="codelink" style="color:#b42318" data-lvc="'+av(r.id)+'">'+esc(TR('cancel'))+'</a>':''; });
+    box.innerHTML=h; lvWire(box);
+    document.getElementById('lv_new').onclick=function(){ lvForm(null,'annual'); }; document.getElementById('lv_sick').onclick=function(){ lvForm(null,'sick'); };
+  }
+  // a new request: type, dates (one day = the same date twice), the working days counted live; HR may enter for someone
+  function lvForm(forUser,type){
+    var d=LV.d, types=d.types.filter(function(t){ return t.key!=='other'||d.hrEdit; });
+    var h='<div class="fgrid">'+(d.hrEdit?'<div class="field full"><label>'+esc(TR('Employee'))+'</label><select id="lvf_u"><option value="">'+esc(TR('— me —'))+'</option>'+(d.employees||[]).filter(function(x){ return x.active; }).map(function(x){ return '<option value="'+av(x.user_id)+'"'+(x.user_id===forUser?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('')+'</select></div>':'')
+      +'<div class="field full"><label>'+esc(TR('Type'))+'</label><select id="lvf_t">'+types.map(function(t){ return '<option value="'+t.key+'"'+(t.key===type?' selected':'')+'>'+esc(TR(t.label))+(t.limit?' \u2014 '+t.limit+' '+TR('days a year'):'')+'</option>'; }).join('')+'</select></div>'
+      +'<div class="field full" id="lvf_evw" style="display:none"><label>'+esc(TR('Reason'))+'</label><select id="lvf_ev"><option value=""></option>'+d.events.map(function(e){ return '<option value="'+e.key+'">'+esc(e.label)+' ('+e.days+' '+TR(e.days===1?'day':'days')+')</option>'; }).join('')+'</select></div>'
+      +'<div class="field"><label>'+esc(TR('First day'))+'</label><input type="date" id="lvf_a" class="tinput"></div><div class="field"><label>'+esc(TR('Last day'))+'</label><input type="date" id="lvf_b" class="tinput"></div>'
+      +'<div class="field full"><div class="sub" id="lvf_n" style="margin:0;font-weight:700"></div></div>'
+      +'<div class="field full"><label>'+esc(TR('Comment'))+'</label><input id="lvf_c" class="tinput" maxlength="500"></div></div>'
+      +'<div style="display:flex;gap:10px;align-items:center;padding:14px 22px 20px"><button class="add" id="lvf_go">'+esc(TR('Send'))+'</button><span class="sub" id="lvf_m" style="margin:0"></span></div>';
+    openModal(TR(type==='sick'?'Record sick leave':'Request leave'),h);
+    var g=function(x){ return document.getElementById(x); };
+    var upd=function(){ var t=g('lvf_t').value; g('lvf_evw').style.display=t==='occasional'?'':'none'; if(g('lvf_a').value&&(!g('lvf_b').value||g('lvf_b').value<g('lvf_a').value))g('lvf_b').value=g('lvf_a').value;
+      var n=lvWork(g('lvf_a').value,g('lvf_b').value); g('lvf_n').textContent=g('lvf_a').value?T('{0} working day(s)',n)+(t==='sick'?' \u2014 '+TR('sick leave is recorded, no approval needed'):' \u2014 '+TR('goes to your manager for approval')):''; g('lvf_go').textContent=TR(t==='sick'?'Record':'Send for approval'); };
+    ['lvf_t','lvf_a','lvf_b'].forEach(function(x){ g(x).onchange=upd; }); upd();
+    g('lvf_go').onclick=async function(){ var b={type:g('lvf_t').value,date_from:g('lvf_a').value,date_to:g('lvf_b').value,event:g('lvf_ev').value,comment:g('lvf_c').value}; if(g('lvf_u')&&g('lvf_u').value)b.user_id=g('lvf_u').value;
+      try{ var r=await api('/api/leave/requests',{method:'POST',body:JSON.stringify(b)}); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save'); closeModal(true); tShow(x.status==='recorded'?'Recorded':'Sent for approval'); loadLeave(true); }
+      catch(e){ g('lvf_m').textContent=TR(e.message||'Could not save'); } };
+  }
+  function lvApprove(box){
+    var d=LV.d, st={}; (d.team||[]).forEach(function(t){ st[t.user_id]=t; });
+    var h='<p class="sub" style="margin:0 0 10px">'+esc(TR('Requests waiting for your decision. The balance shown is after this request; “also off” lists the team’s approved or waiting leave in the same days.'))+'</p>';
+    h+=lvReqTable(d.toApprove,true,function(r){ var b=st[r.user_id], also=(d.teamRequests||[]).filter(function(x){ return x.id!==r.id&&x.user_id!==r.user_id&&(x.status==='approved'||x.status==='submitted'||x.status==='recorded')&&x.date_from<=r.date_to&&x.date_to>=r.date_from; }).map(function(x){ return x.name; });
+      return (b&&(r.type==='annual'||r.type==='on_demand')?'<div class="sub" style="margin:0 0 4px">'+esc(T('left after: {0}',pvNum(b.remaining)))+'</div>':'')+(also.length?'<div class="sub" style="margin:0 0 4px;color:#b45309">'+esc(T('also off: {0}',also.join(', ')))+'</div>':'')
+        +'<button class="pobtn ok" data-lvd="'+av(r.id)+'" data-on="1" style="padding:4px 10px">'+esc(TR('Approve'))+'</button> <button class="pobtn" data-lvd="'+av(r.id)+'" data-on="0" style="padding:4px 10px;color:#b42318">'+esc(TR('Reject'))+'</button>'; });
+    var done=(d.teamRequests||[]).filter(function(r){ return r.status!=='submitted'; }).slice(0,40);
+    if(done.length)h+='<div style="font-size:11px;font-weight:800;color:#9a97ad;letter-spacing:.5px;margin:18px 0 6px">'+esc(TR('THE TEAM’S LATEST'))+'</div>'+lvReqTable(done,true,function(r){ return d.hrEdit&&(r.status==='approved'||r.status==='recorded')?'<a class="codelink" style="color:#b42318" data-lvc="'+av(r.id)+'">'+esc(TR('cancel'))+'</a>':''; });
+    box.innerHTML=h; lvWire(box);
+  }
+  function lvTeam(box){
+    var d=LV.d, late=new Date().getMonth()>=9, tot={workingDays:0,allowance:0,carryover:0,usedBefore:0,approved:0,pending:0,remaining:0,sick:0};
+    var h='<p class="sub" style="margin:0 0 10px">'+esc(T('{0}: working days in the year (public holidays and company days off taken out), each person’s allowance, what is approved and waiting, and what is left. Red: more than 5 days left from October.',d.year))+'</p>';
+    h+='<div class="card2" style="overflow:auto"><table class="fjl"><thead><tr><th>'+esc(TR('EMPLOYEE'))+'</th><th>'+esc(TR('MANAGER'))+'</th><th style="text-align:right">'+esc(TR('WORKING DAYS'))+'</th><th style="text-align:right">'+esc(TR('ALLOWANCE'))+'</th><th style="text-align:right">'+esc(TR('CARRIED OVER'))+'</th><th style="text-align:right">'+esc(TR('USED BEFORE'))+'</th><th style="text-align:right">'+esc(TR('APPROVED'))+'</th><th style="text-align:right">'+esc(TR('WAITING'))+'</th><th style="text-align:right">'+esc(TR('LEFT'))+'</th><th style="text-align:right">'+esc(TR('ON DEMAND'))+'</th><th style="text-align:right">'+esc(TR('SICK DAYS'))+'</th></tr></thead><tbody>'
+      +(d.team.map(function(t){ Object.keys(tot).forEach(function(k){ tot[k]+=Number(t[k])||0; }); var red=late&&t.remaining>5;
+        return '<tr'+(t.active?'':' style="opacity:.5"')+'><td style="font-weight:700">'+esc(t.name)+(t.is_board?' <span class="pill" style="background:#eef2ff;color:#4338ca">'+esc(TR('board'))+'</span>':'')+'</td><td class="sub">'+esc(t.manager||'\u2014')+'</td><td class="r">'+t.workingDays+'</td><td class="r">'+t.allowance+(t.prorata?' *':'')+'</td><td class="r">'+pvNum(t.carryover)+(t.carryLeft>0?'<div class="sub" style="margin:0;color:#b45309">'+esc(T('{0} by 30.09',pvNum(t.carryLeft)))+'</div>':'')+'</td><td class="r">'+pvNum(t.usedBefore)+'</td><td class="r">'+pvNum(t.approved)+'</td><td class="r">'+pvNum(t.pending)+'</td><td class="r" style="font-weight:800;color:'+(t.remaining<0||red?'#b42318':'#15803d')+'">'+pvNum(t.remaining)+'</td><td class="r">'+t.onDemand+' / 4</td><td class="r">'+pvNum(t.sick)+'</td></tr>'; }).join('')||'<tr><td colspan="11" class="sub" style="padding:14px">'+esc(TR('Nobody in your team yet — HR sets the managers in Employees.'))+'</td></tr>')
+      +(d.team.length>1?'<tr style="font-weight:800;border-top:2px solid var(--line)"><td colspan="2">'+esc(TR('Total'))+'</td><td></td><td class="r">'+tot.allowance+'</td><td class="r">'+pvNum(tot.carryover)+'</td><td class="r">'+pvNum(tot.usedBefore)+'</td><td class="r">'+pvNum(tot.approved)+'</td><td class="r">'+pvNum(tot.pending)+'</td><td class="r">'+pvNum(Math.round(tot.remaining*10)/10)+'</td><td></td><td class="r">'+pvNum(tot.sick)+'</td></tr>':'')+'</tbody></table></div>'
+      +'<div class="sub" style="margin:8px 0 30px">'+esc(TR('* pro rata: started during the year. Allowance 20 days, 26 from 10 years of service (education included).'))+'</div>';
+    box.innerHTML=h;
+  }
+  // month grid: people × days; approved solid, waiting faded; weekends, holidays and company days off grey
+  function lvCal(box){
+    var d=LV.d; if(!LV.month)LV.month=(d.year===new Date().getFullYear()?new Date().getMonth():0)+1;
+    var y=d.year, m=LV.month, n=new Date(y,m,0).getDate(), off={}; (d.daysOff||[]).forEach(function(x){ off[x]=1; });
+    var key=function(dd){ return y+'-'+(m<10?'0':'')+m+'-'+(dd<10?'0':'')+dd; };
+    var h='<div class="chips" style="gap:6px;margin:0 0 10px;align-items:center">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(function(k){ return '<button class="chip'+(k===m?' on':'')+'" data-lvm="'+k+'">'+esc(new Date(y,k-1,1).toLocaleDateString(myLang==='pl'?'pl-PL':'en-GB',{month:'short'}))+'</button>'; }).join('')+'</div>';
+    h+='<div class="card2" style="overflow:auto"><table class="fjl" style="font-size:12px"><thead><tr><th>'+esc(TR('EMPLOYEE'))+'</th>';
+    for(var i=1;i<=n;i++){ var w=new Date(y,m-1,i).getDay(), grey=w===0||w===6||off[key(i)]; h+='<th style="text-align:center;padding:4px 2px;min-width:22px'+(grey?';background:#f1f0f6;color:#9a97ad':'')+'">'+i+'</th>'; }
+    h+='</tr></thead><tbody>'+d.team.map(function(t){ var rs=(d.teamRequests||[]).filter(function(r){ return r.user_id===t.user_id&&(r.status==='approved'||r.status==='submitted'||r.status==='recorded'); });
+      var row='<tr><td style="font-weight:700;white-space:nowrap">'+esc(t.name)+'</td>';
+      for(var i=1;i<=n;i++){ var k=key(i), w=new Date(y,m-1,i).getDay(), grey=w===0||w===6||off[k], r=rs.filter(function(x){ return x.date_from<=k&&x.date_to>=k; })[0];
+        row+='<td style="padding:0;height:24px;'+(r&&!grey?'background:'+(LV_COL[r.type]||'#999')+(r.status==='submitted'?';opacity:.45':''):grey?'background:#f1f0f6':'')+'"'+(r?' title="'+av(lvType(r.type)+' \u00b7 '+lvSpan(r)+' \u00b7 '+(LV_ST[r.status]||[r.status])[0])+'"':'')+'></td>'; }
+      return row+'</tr>'; }).join('')+'</tbody></table></div>';
+    h+='<div class="sub" style="margin:8px 0 30px;display:flex;gap:12px;flex-wrap:wrap">'+d.types.map(function(t){ return '<span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+(LV_COL[t.key]||'#999')+';margin-right:4px;vertical-align:-1px"></span>'+esc(TR(t.label))+'</span>'; }).join('')+'<span>'+esc(TR('faded = waiting for approval'))+'</span></div>';
+    box.innerHTML=h; box.querySelectorAll('[data-lvm]').forEach(function(b){ b.onclick=function(){ LV.month=+b.getAttribute('data-lvm'); lvCal(box); }; });
+  }
+  function lvEmp(box){
+    var d=LV.d, y=d.year, bal=function(e){ return (e.balances||[]).filter(function(b){ return b.year===y; })[0]||{carryover:0,used_before:0}; };
+    var h='<div class="chips" style="gap:8px;margin:0 0 10px;align-items:center"><span class="sub" style="margin:0">'+esc(T('WEM staff on employment contracts. Years of service at the start include education (vocational 3, secondary vocational 5, general secondary 4, post-secondary 6, university 8 — the highest). Balances for {0}: days carried over from {1} and days already used before the app.',y,y-1))+'</span>'+(d.hrEdit?'<span style="margin-left:auto"><button class="add" id="lv_addemp">'+esc(TR('+ Add person'))+'</button></span>':'')+'</div>';
+    h+='<div class="card2" style="overflow:auto"><table class="fjl"><thead><tr><th>'+esc(TR('EMPLOYEE'))+'</th><th>'+esc(TR('MANAGER'))+'</th><th>'+esc(TR('START'))+'</th><th style="text-align:right">'+esc(TR('YEARS AT START'))+'</th><th>'+esc(TR('CHILD <14'))+'</th><th style="text-align:right">'+esc(T('ALLOWANCE {0}',y))+'</th><th style="text-align:right">'+esc(T('CARRIED OVER FROM {0}',y-1))+'</th><th style="text-align:right">'+esc(TR('USED BEFORE'))+'</th><th></th></tr></thead><tbody>'
+      +(d.employees.map(function(e){ var b=bal(e), t=(d.team||[]).filter(function(x){ return x.user_id===e.user_id; })[0]||{}; var mgr=(d.users||[]).filter(function(u){ return u.id===e.manager_id; })[0];
+        return '<tr'+(e.active?'':' style="opacity:.5"')+'><td style="font-weight:700">'+esc(e.name)+(e.is_board?' <span class="pill" style="background:#eef2ff;color:#4338ca">'+esc(TR('board'))+'</span>':'')+'</td><td>'+esc(mgr?mgr.name:(e.is_board?TR('the board'):'\u2014'))+'</td><td>'+esc(lvDate(e.employment_start))+'</td><td class="r">'+pvNum(e.service_years)+'</td><td>'+(e.children_u14?'\u2713':'')+'</td><td class="r">'+(t.allowance!=null?t.allowance:'')+(e.allowance_override!=null?' \u270e':'')+'</td><td class="r">'+pvNum(b.carryover)+'</td><td class="r">'+pvNum(b.used_before)+'</td><td>'+(d.hrEdit?'<a class="codelink" data-lve="'+av(e.user_id)+'">'+esc(TR('edit'))+'</a>':'')+'</td></tr>'; }).join('')||'<tr><td colspan="9" class="sub" style="padding:14px">'+esc(TR('Nobody yet — add the WEM staff with “+ Add person”.'))+'</td></tr>')+'</tbody></table></div><div style="height:30px"></div>';
+    box.innerHTML=h;
+    var a=document.getElementById('lv_addemp'); if(a)a.onclick=function(){ lvEmpForm(null); };
+    box.querySelectorAll('[data-lve]').forEach(function(x){ x.onclick=function(){ lvEmpForm(d.employees.filter(function(e){ return e.user_id===x.getAttribute('data-lve'); })[0]); }; });
+  }
+  function lvEmpForm(e){
+    var d=LV.d, y=d.year, b=e?((e.balances||[]).filter(function(x){ return x.year===y; })[0]||{carryover:0,used_before:0}):{carryover:0,used_before:0}, taken={}; d.employees.forEach(function(x){ taken[x.user_id]=1; });
+    var users=d.users.filter(function(u){ return e?u.id===e.user_id:!taken[u.id]; });
+    var h='<div class="fgrid">'+(e?'<div class="field full"><label>'+esc(TR('Employee'))+'</label><div style="padding:8px 0;font-weight:700">'+esc(e.name)+'</div></div>':'<div class="field full"><label>'+esc(TR('Employee (an app user)'))+'</label><select id="lve_u"><option value=""></option>'+users.map(function(u){ return '<option value="'+av(u.id)+'">'+esc(u.name)+' \u00b7 '+esc(u.role)+'</option>'; }).join('')+'</select></div>')
+      +'<div class="field"><label>'+esc(TR('Manager (approves)'))+'</label><select id="lve_m"><option value=""></option>'+d.users.map(function(u){ return '<option value="'+av(u.id)+'"'+(e&&e.manager_id===u.id?' selected':'')+'>'+esc(u.name)+'</option>'; }).join('')+'</select></div>'
+      +'<div class="field"><label>'+esc(TR('Board member'))+'</label><label style="display:flex;gap:6px;align-items:center;padding-top:8px"><input type="checkbox" id="lve_b"'+(e&&e.is_board?' checked':'')+'> '+esc(TR('approved by the board (himself too)'))+'</label></div>'
+      +'<div class="field"><label>'+esc(TR('Employment start'))+'</label><input type="date" id="lve_s" class="tinput" value="'+av(e&&e.employment_start||'')+'"></div>'
+      +'<div class="field"><label>'+esc(TR('Years of service at the start (with education)'))+'</label><input id="lve_y" class="tinput" inputmode="decimal" value="'+av(e?pvNum(e.service_years):'0')+'"></div>'
+      +'<div class="field"><label>'+esc(TR('Child under 14'))+'</label><label style="display:flex;gap:6px;align-items:center;padding-top:8px"><input type="checkbox" id="lve_c"'+(e&&e.children_u14?' checked':'')+'> '+esc(TR('2 child-care days a year (art. 188)'))+'</label></div>'
+      +'<div class="field"><label>'+esc(TR('Allowance override (days a year)'))+'</label><input id="lve_o" class="tinput" inputmode="numeric" value="'+av(e&&e.allowance_override!=null?e.allowance_override:'')+'" placeholder="'+av(TR('20 / 26 worked out'))+'"></div>'
+      +'<div class="field"><label>'+esc(T('Carried over from {0} (days)',y-1))+'</label><input id="lve_co" class="tinput" inputmode="decimal" value="'+av(pvNum(b.carryover))+'"></div>'
+      +'<div class="field"><label>'+esc(T('Used in {0} before the app (days)',y))+'</label><input id="lve_ub" class="tinput" inputmode="decimal" value="'+av(pvNum(b.used_before))+'"></div>'
+      +'<div class="field"><label>'+esc(TR('Active'))+'</label><label style="display:flex;gap:6px;align-items:center;padding-top:8px"><input type="checkbox" id="lve_a"'+(!e||e.active?' checked':'')+'> '+esc(TR('takes part in leave'))+'</label></div>'
+      +'<div class="field full"><label>'+esc(TR('Note'))+'</label><input id="lve_n" class="tinput" value="'+av(e&&e.note||'')+'"></div></div>'
+      +'<div style="display:flex;gap:10px;align-items:center;padding:14px 22px 20px"><button class="add" id="lve_go">'+esc(TR('Save'))+'</button><span class="sub" id="lve_msg" style="margin:0"></span></div>';
+    openModal(e?T('Leave set-up \u2014 {0}',esc(e.name)):TR('Add a person to leave'),h);
+    var g=function(x){ return document.getElementById(x); };
+    g('lve_go').onclick=async function(){ var uid=e?e.user_id:g('lve_u').value; if(!uid){ g('lve_msg').textContent=TR('Choose the person.'); return; }
+      var body={manager_id:g('lve_m').value,is_board:g('lve_b').checked,employment_start:g('lve_s').value,service_years:g('lve_y').value,children_u14:g('lve_c').checked,allowance_override:g('lve_o').value,active:g('lve_a').checked,note:g('lve_n').value};
+      try{ var r=await api('/api/leave/employees/'+encodeURIComponent(uid),{method:'PUT',body:JSON.stringify(body)}); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save');
+        r=await api('/api/leave/balances/'+encodeURIComponent(uid),{method:'PUT',body:JSON.stringify({year:y,carryover:g('lve_co').value,used_before:g('lve_ub').value})}); x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save');
+        closeModal(true); tShow('Saved'); loadLeave(true); }catch(err){ g('lve_msg').textContent=TR(err.message||'Could not save'); } };
+  }
+  function lvDays(box){
+    var d=LV.d, list=d.companyDays.slice().sort(function(a,b){ return a.day<b.day?-1:1; });
+    var h='<p class="sub" style="margin:0 0 10px">'+esc(TR('Company days off on top of the public holidays — e.g. the day given for a holiday that falls on a Saturday (2027: 4 May for 1 May, 31 December for 25 December). They are not counted as leave and not as working days.'))+'</p>';
+    h+='<div class="card2" style="padding:12px 16px;max-width:620px">'+(list.map(function(c){ return '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)"><span><b>'+esc(lvDate(c.day))+'</b> <span class="sub" style="margin:0">'+esc(c.note||'')+'</span></span>'+(d.hrEdit?'<a class="codelink" style="color:#b42318" data-lvx="'+av(c.day)+'">'+esc(TR('remove'))+'</a>':'')+'</div>'; }).join('')||'<div class="sub">'+esc(TR('None.'))+'</div>')
+      +(d.hrEdit?'<div style="display:flex;gap:8px;align-items:flex-end;margin-top:10px"><input type="date" id="lvd_d" class="tinput"><input id="lvd_n" class="tinput" style="flex:1" placeholder="'+av(TR('e.g. Dzień wolny za 15 sierpnia'))+'"><button class="pobtn" id="lvd_go">'+esc(TR('Add'))+'</button></div>':'')+'</div>';
+    box.innerHTML=h;
+    var set=async function(b){ try{ var r=await api('/api/leave/calendar',{method:'PUT',body:JSON.stringify(b)}); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save'); tShow('Saved'); }catch(e){ fAlert(e.message||'Could not save'); } loadLeave(true); };
+    var go=document.getElementById('lvd_go'); if(go)go.onclick=function(){ set({day:document.getElementById('lvd_d').value,note:document.getElementById('lvd_n').value}); };
+    box.querySelectorAll('[data-lvx]').forEach(function(a){ a.onclick=function(){ if(fConfirm(TR('Remove this company day off?')))set({day:a.getAttribute('data-lvx'),off:false}); }; });
+  }
   // ---- Production ▸ Production time: tasks per job, time entries, worker rates, export ----
   var PV_TT={work:'Praca',setup:'Przezbrojenie',rework:'Poprawka'};
   var PV={tab:'entries',d:null,from:null,to:null,job:'',worker:'',sel:{},esel:{},tq:'',hideClosed:false,log:[]};
@@ -9016,6 +9202,8 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     var _tfs=document.getElementById('tabFinStock'); if(_tfs)_tfs.classList.toggle('on',name==='finstock');
     document.getElementById('myExpView').style.display=name==='myexp'?'block':'none';
     document.getElementById('prodView').style.display=name==='prod'?'block':'none';
+    document.getElementById('leaveView').style.display=name==='leave'?'block':'none';
+    var _tlv=document.getElementById('tabLeave'); if(_tlv)_tlv.classList.toggle('on',name==='leave');
     document.getElementById('finWhView').style.display=name==='finwh'?'block':'none';
     var _twh=document.getElementById('tabWh'); if(_twh)_twh.classList.toggle('on',name==='finwh');
     document.getElementById('cortizoView').style.display=name==='cortizo'?'block':'none';
@@ -9076,6 +9264,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     if(name==='finstock')loadStockValue();
     if(name==='myexp')loadMyExp();
     if(name==='prod')loadProd();
+    if(name==='leave')loadLeave();
     if(name==='finwh')loadFinWh();
     if(name==='cortizo')loadCortizo();
     if(name==='tests')loadTests();
@@ -9383,8 +9572,8 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     document.getElementById('sv_print').onclick=function(){ window.print(); };
   })();
   // ---- grouped navigation ----
-  var NAV_GROUPS={ops:['tabDash','tabItems','tabMapping','tabPlans','tabCal','tabSignoff','tabMyExp'],sales:['tabLeads'],crm:['tabCustomers'],finance:['tabBudget','tabInvoices'],purchasing:['tabPoReq','tabSuppliers','tabCostCentres'],logistics:['tabLabels','tabConfirm','tabShip'],production:['tabProd','tabCortizo','tabWh'],scaffolding:['tabScaf','tabScafEnq','tabScafJobs','tabScafPlan','tabScafHire','tabScafStock','tabScafRep','tabScafCust'],finops:['tabFinPerf','tabFinCosts','tabFinJobs','tabFinSales','tabFinOrders','tabFinComm','tabFinPay','tabFinStock','tabFinMan'],admin:['tabTeams','tabCustAdmin','tabSync','tabTests','tabUsers','tabRoles','tabLogs','tabBilling']};
-  var TAB2GROUP={home:'',scaf:'scaffolding',scafenq:'scaffolding',scafjobs:'scaffolding',scafplan:'scaffolding',scafhire:'scaffolding',scafstock:'scaffolding',scafrep:'scaffolding',scafcust:'scaffolding',dashboard:'ops',items:'ops',mapping:'ops',plans:'ops',cal:'ops',signoff:'ops',myexp:'ops',confirm:'logistics',ship:'logistics',leads:'sales',customers:'crm',budget:'finance',invoices:'finance',teams:'admin',custadmin:'admin',costcentres:'purchasing',poreq:'purchasing',suppliers:'purchasing',labels:'logistics',prod:'production',cortizo:'production',fincosts:'finops',finperf:'finops',finjobs:'finops',finsales:'finops',finorders:'finops',fincomm:'finops',finpay:'finops',finman:'finops',finstock:'finops',sync:'admin',tests:'admin',users:'admin',roles:'admin',logs:'admin',billing:'admin'};
+  var NAV_GROUPS={ops:['tabDash','tabItems','tabMapping','tabPlans','tabCal','tabSignoff','tabMyExp'],sales:['tabLeads'],crm:['tabCustomers'],finance:['tabBudget','tabInvoices'],purchasing:['tabPoReq','tabSuppliers','tabCostCentres'],logistics:['tabLabels','tabConfirm','tabShip'],production:['tabProd','tabLeave','tabCortizo','tabWh'],scaffolding:['tabScaf','tabScafEnq','tabScafJobs','tabScafPlan','tabScafHire','tabScafStock','tabScafRep','tabScafCust'],finops:['tabFinPerf','tabFinCosts','tabFinJobs','tabFinSales','tabFinOrders','tabFinComm','tabFinPay','tabFinStock','tabFinMan'],admin:['tabTeams','tabCustAdmin','tabSync','tabTests','tabUsers','tabRoles','tabLogs','tabBilling']};
+  var TAB2GROUP={home:'',scaf:'scaffolding',scafenq:'scaffolding',scafjobs:'scaffolding',scafplan:'scaffolding',scafhire:'scaffolding',scafstock:'scaffolding',scafrep:'scaffolding',scafcust:'scaffolding',dashboard:'ops',items:'ops',mapping:'ops',plans:'ops',cal:'ops',signoff:'ops',myexp:'ops',confirm:'logistics',ship:'logistics',leads:'sales',customers:'crm',budget:'finance',invoices:'finance',teams:'admin',custadmin:'admin',costcentres:'purchasing',poreq:'purchasing',suppliers:'purchasing',labels:'logistics',prod:'production',leave:'production',cortizo:'production',fincosts:'finops',finperf:'finops',finjobs:'finops',finsales:'finops',finorders:'finops',fincomm:'finops',finpay:'finops',finman:'finops',finstock:'finops',sync:'admin',tests:'admin',users:'admin',roles:'admin',logs:'admin',billing:'admin'};
   function toggleGrp(gid){var m=document.getElementById('menu_'+gid);if(!m)return;var open=m.classList.contains('open');closeGrps();if(!open)m.classList.add('open');}
   function closeGrps(){var ms=document.querySelectorAll('.grpmenu');for(var i=0;i<ms.length;i++)ms[i].classList.remove('open');}
   function grpVisible(gid){var t=NAV_GROUPS[gid]||[];for(var i=0;i<t.length;i++){var el=document.getElementById(t[i]);if(el&&el.style.display!=='none')return true;}return false;}
@@ -10474,6 +10663,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     show('tabFinStock',canApp('fin.stock')!=='off');
     show('tabMyExp',canCap('expenses.report'));
     show('tabProd',canCap('time.manage'));
+    show('tabLeave',canCap('time.manage')||canApp('hr.leave')!=='off');
     show('tabCortizo',canCap('stock.view'));
     show('tabWh',canApp('wh.issues')!=='off');
     var hasScaf=myBiz().some(function(b){ return b.key==='scaffolding'; });
