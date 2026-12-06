@@ -90,4 +90,8 @@
 // 0.77.3 — Production lead: the two tabs too — Czas pracy and Wysyłki. Needs office 1.89.0. Over the air on 0.76.0.
 // 0.77.4 — Wysyłki: the status "Wysłana bez dokumentów" now reads "Wysłana — dokumenty do uzupełnienia" (the scan is still to
 //   be added — the goods did not leave without papers). Over the air on 0.76.0.
-export const APP_VERSION = '0.77.4';
+// 0.78.0 — Production, production manager and lead: a third tab, Urlopy (leave). Balances (this year, carried over from last
+//   year with the 30.09 deadline, na żądanie, opieka, siła wyższa, L4 days), a request with the days tapped in a month
+//   calendar (working days counted live), Zgłoś L4, own requests with cancel; managers also get "Do akceptacji" (approve /
+//   reject with a reason; the number on the tab). Needs office 1.102.0 and migration 0126. Over the air on 0.76.0.
+export const APP_VERSION = '0.78.0';

@@ -1,21 +1,24 @@
-// Production (roles "production", "production_manager" and "production_lead") on the phone: two tabs — Czas pracy (the production
-// time screen) and Wysyłki (loading the shipments: see ShipmentsScreen).
-import { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+// Production (roles "production", "production_manager" and "production_lead") on the phone: three tabs — Czas pracy (the
+// production time screen), Wysyłki (loading the shipments: see ShipmentsScreen) and Urlopy (leave: see LeaveScreen; the
+// number on it = requests waiting for this person's decision).
+import { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, AppState } from 'react-native';
 import { C } from '../lib/theme';
 import TimeScreen from './TimeScreen';
 import ShipmentsScreen from './ShipmentsScreen';
+import LeaveScreen, { leaveToApprove } from './LeaveScreen';
 
 export default function ProductionShell() {
-  const [tab, setTab] = useState<'time' | 'ship'>('time');
+  const [tab, setTab] = useState<'time' | 'ship' | 'leave'>('time'), [waiting, setWaiting] = useState(0);
+  useEffect(() => { const f = () => { leaveToApprove().then(setWaiting); }; f(); const sub = AppState.addEventListener('change', (st) => { if (st === 'active') f(); }); return () => sub.remove(); }, [tab]);
   return (
     <View style={s.fill}>
       <View style={s.tabs}>
-        {([['time', 'Czas pracy'], ['ship', 'Wysyłki']] as const).map(([k, l]) => (
-          <TouchableOpacity key={k} style={[s.tab, tab === k && s.tabOn]} onPress={() => setTab(k)} activeOpacity={0.8}><Text style={[s.tabT, tab === k && s.tabTOn]}>{l}</Text></TouchableOpacity>
+        {([['time', 'Czas pracy'], ['ship', 'Wysyłki'], ['leave', 'Urlopy']] as const).map(([k, l]) => (
+          <TouchableOpacity key={k} style={[s.tab, tab === k && s.tabOn]} onPress={() => setTab(k)} activeOpacity={0.8}><Text style={[s.tabT, tab === k && s.tabTOn]}>{l}{k === 'leave' && waiting ? ' (' + waiting + ')' : ''}</Text></TouchableOpacity>
         ))}
       </View>
-      {tab === 'time' ? <TimeScreen /> : <ShipmentsScreen />}
+      {tab === 'time' ? <TimeScreen /> : tab === 'ship' ? <ShipmentsScreen /> : <LeaveScreen />}
     </View>
   );
 }
