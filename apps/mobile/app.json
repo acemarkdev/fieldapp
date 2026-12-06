@@ -27,6 +27,7 @@
     },
     "android": {
       "package": "uk.co.acegroup.field",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
