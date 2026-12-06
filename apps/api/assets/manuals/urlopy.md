@@ -8,6 +8,10 @@ Wnioski urlopowe i zwolnienia lekarskie zgłaszasz w telefonie, w aplikacji **Fi
 2. U góry wybierz zakładkę **Urlopy** (obok Czasu pracy i Wysyłek).
 3. Jeśli widzisz napis „Nie masz jeszcze ustawionego urlopu”, poproś kadry o wpisanie Cię do systemu.
 
+![Zakładka Urlopy: saldo, przyciski i moje wnioski](lv1.png)
+![Wniosek: wybór rodzaju urlopu](lv2.png)
+![Wniosek: dni w kalendarzu i wysyłka](lv3.png)
+
 ## 2. Ile mam dni
 
 | Kafelek | Co pokazuje |
