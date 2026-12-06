@@ -44,5 +44,15 @@ const oct = R.workers.find((w) => w.id === 'b')!.cells['2026-10'];
 ok('a month before the account: no days', oct !== null && oct!.days === 0 && oct!.pct === null, oct);
 ok('totals', R.totals['2026-11'].available === 96 + 24 + 96 && R.totals['2026-11'].logged === 24 && R.totals['2026-11'].pct === 11, R.totals['2026-11']);
 
+// leave and sick days (Leave tab) and a company day off are taken out of the available time
+{
+  const away = new Map([['a', new Map<string, 'leave' | 'sick'>([['2026-11-04', 'leave'], ['2026-11-05', 'leave'], ['2026-11-06', 'sick']])]]);
+  const R2 = buildReport(entries, workers, ['2026-11'], '2026-11-18', 8, 'acemark', { companyOff: new Set(['2026-11-10']), absent: away });
+  const a2 = R2.workers.find((w) => w.id === 'a')!.cells['2026-11']!;
+  // 12 working days so far − 1 company day off − 2 leave − 1 sick = 8 days at work
+  ok('leave, sick and company days off come off the available time', a2.days === 8 && a2.available === 64 && a2.leaveDays === 2 && a2.sickDays === 1 && a2.pct === 25 && !a2.noEntryDays.includes('2026-11-04') && !a2.noEntryDays.includes('2026-11-10'), a2);
+  ok('a company day off counts for everyone', R2.workers.find((w) => w.id === 'c')!.cells['2026-11']!.days === 11 && R2.totals['2026-11'].leaveDays === 2 && R2.totals['2026-11'].sickDays === 1);
+}
+
 if (fail) { console.error(fail + ' failed'); process.exit(1); }
 console.log('prodReporting: all passed');

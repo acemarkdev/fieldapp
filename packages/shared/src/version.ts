@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.102.0';
+export const APP_VERSION = '1.103.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.103.0', date: '2026-12-06', changes: [
+    'Production time ▸ Reporting level: approved leave and recorded sick days (the Leave tab) are taken out of each worker’s available time, and the company’s days off (e.g. 4 May and 31 December 2027) are not working days for anyone. A cell shows L / S for the leave and sick days in the month, the detail “Away (not counted)”, and those days are no longer listed as days without an entry. A request still waiting counts as available.',
+  ] },
   { version: '1.102.0', date: '2026-12-06', changes: [
     'Leave (urlopy), step 1 — office: Production ▸ Leave for WEM staff on employment contracts. Types under Polish law: annual (20 days, 26 from 10 years of service incl. education, pro rata in the starting year, carry-over to use by 30 September), on demand (4 of the annual), child care (2, with a child under 14), force majeure (2), carer (5), occasional (by event), unpaid, other (HR) and sick leave (recorded, not approved). Counted in working days — weekends, public holidays and company days off (2027: 4 May and 31 December) left out; 2027 has 251.',
     'My leave (balances and requests), To approve (the manager; a board member’s request goes to the board, himself included; HR can decide any), Team — balances (working days in the year, allowance, carried over, approved, waiting, left, sick days), a month calendar, Employees (HR: manager, board, start, years of service, child under 14, allowance override, carry-over and days used before the app) and Company days off. New app access “Leave (HR)” on Admin ▸ Roles. Needs migration 0126. The phone app follows in step 2.',
