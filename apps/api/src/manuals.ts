@@ -15,6 +15,7 @@ export const MANUALS: ManualDef[] = [
   { key: 'sales', file: 'sprzedaz.md', title: 'Sprzedaż', cap: 'finops.view' },
   { key: 'orders', file: 'zamowienia-i-prowizja.md', title: 'Zamówienia i prowizja', cap: 'sales.orders' },
   { key: 'shipments', file: 'wysylki.md', title: 'Wysyłki', cap: 'shipments.manage' },
+  { key: 'leave', file: 'urlopy.md', title: 'Urlopy (aplikacja FitAWindow)', cap: 'time.manage' },
 ];
 
 export function manualsFor(can: (cap: Capability) => boolean): ManualDef[] { return MANUALS.filter((m) => can(m.cap)); }

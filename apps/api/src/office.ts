@@ -884,7 +884,7 @@ const server = createServer(async (req, res) => {
     const leaveRoute = p === '/api/leave' || p.startsWith('/api/leave/');
     if (ctx.role === 'warehouse' && p !== '/api/me' && !leaveRoute && p !== '/api/shipments' && !p.startsWith('/api/shipments/') && !(finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission')) { send(res, 403, { error: 'Not allowed.' }); return; }
     if (ctx.role === 'production' && p !== '/api/me' && !leaveRoute && p !== '/api/shipments' && !p.startsWith('/api/shipments/') && !(finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission')) { send(res, 403, { error: 'Not allowed.' }); return; }
-    if ((ctx.role === 'production_manager' || ctx.role === 'production_lead') && !(p === '/api/me' || leaveRoute || (finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission') || p === '/api/production' || p.startsWith('/api/production/') || p.startsWith('/api/cortizo/') || p === '/api/shipments' || p.startsWith('/api/shipments/'))) { send(res, 403, { error: 'Not allowed.' }); return; }
+    if ((ctx.role === 'production_manager' || ctx.role === 'production_lead') && !(p === '/api/me' || leaveRoute || p.startsWith('/api/finops/manuals') || (finGranted && p.startsWith('/api/finops/') && !p.startsWith('/api/finops/orders') && p !== '/api/finops/commission') || p === '/api/production' || p.startsWith('/api/production/') || p.startsWith('/api/cortizo/') || p === '/api/shipments' || p.startsWith('/api/shipments/'))) { send(res, 403, { error: 'Not allowed.' }); return; }
     // Production time ▸ API access: the keys an external system uses (admin only; a key is shown once)
     if (p === '/api/time-api/keys' || p.startsWith('/api/time-api/keys/')) {
       if (ctx.role !== 'admin') { send(res, 403, { error: 'Only an admin manages API keys.' }); return; }
@@ -10667,7 +10667,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     show('tabItems',!isCustomer&&!isLogistics&&!isFin);
     show('tabFinOrders',canCap('sales.orders'));
     show('tabFinComm',canCap('sales.orders'));
-    show('tabFinMan',canCap('finops.view')||canCap('sales.orders')||canCap('shipments.manage'));
+    show('tabFinMan',canCap('finops.view')||canCap('sales.orders')||canCap('shipments.manage')||canCap('time.manage'));
     show('tabFinStock',canApp('fin.stock')!=='off');
     show('tabMyExp',canCap('expenses.report'));
     show('tabProd',canCap('time.manage'));
