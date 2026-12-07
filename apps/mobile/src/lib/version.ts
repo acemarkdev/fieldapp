@@ -101,4 +101,6 @@
 // 0.79.1 — Urlopy for every role, not only production: admin, office, warehouse… get an "Urlopy" button in the top bar
 //   (with the number waiting) when they are set up for leave or approve someone — their own leave and "Do akceptacji";
 //   a tapped leave notification opens it. Over the air on 0.79.0.
-export const APP_VERSION = '0.79.1';
+// 0.79.2 — Urlopy: the number on the tab (and on the top-bar button) follows the screen — it drops right after approving or
+//   rejecting, and on swipe down; it no longer waits for the app to be reopened. Over the air on 0.79.0.
+export const APP_VERSION = '0.79.2';

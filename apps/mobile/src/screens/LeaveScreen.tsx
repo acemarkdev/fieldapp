@@ -26,10 +26,12 @@ export async function leaveStatus(): Promise<{ show: boolean; waiting: number }>
   try { const d = await call('/api/leave?year=' + new Date().getFullYear()); const w = d.toApprove?.length ?? 0; return { show: !!d.me || !!d.isManager || w > 0, waiting: w }; } catch { return { show: false, waiting: 0 }; }
 }
 
-export default function LeaveScreen() {
+/** onCount: the number of requests waiting for this person's decision, after every load — the parent's tab / button shows it. */
+export default function LeaveScreen({ onCount }: { onCount?: (n: number) => void } = {}) {
   const [d, setD] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<'me' | 'ok'>('me'), [form, setForm] = useState<null | 'leave' | 'sick'>(null), [reject, setReject] = useState<any>(null);
-  const load = useCallback(async () => { setBusy(true); try { setD(await call('/api/leave?year=' + new Date().getFullYear())); setErr(''); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }, []);
+  // every load (opening, swipe down, after approving / rejecting / sending / cancelling) also refreshes the number on the tab
+  const load = useCallback(async () => { setBusy(true); try { const x = await call('/api/leave?year=' + new Date().getFullYear()); setD(x); setErr(''); onCount?.(x.toApprove?.length ?? 0); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }, [onCount]);
   useEffect(() => { load(); const sub = AppState.addEventListener('change', (st) => { if (st === 'active') load(); }); return () => sub.remove(); }, [load]);
   const off = new Set<string>(d?.daysOff ?? []);
   const decide = async (r: any, yes: boolean, note = '') => { try { await call('/api/leave/requests/' + r.id + '/decide', 'POST', { approve: yes, note }); load(); } catch (e: any) { Alert.alert('Nie udało się', e.message); } };

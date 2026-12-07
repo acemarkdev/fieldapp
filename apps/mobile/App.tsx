@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator, Alert, Modal, TextInput, ScrollView, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
@@ -56,6 +56,7 @@ export default function App() {
   // Urlopy for the roles without the production tabs (admin, office, warehouse…): a button in the top bar when this person
   // is set up for leave or approves someone; a tapped leave notification opens it too
   const [leaveMode, setLeaveMode] = useState(false), [leave, setLeave] = useState({ show: false, waiting: 0 });
+  const leaveCount = useCallback((n: number) => setLeave((l) => (l.waiting === n ? l : { ...l, waiting: n })), []);
   const hasLeaveTab = role === 'production' || role === 'production_manager' || role === 'production_lead';
   useEffect(() => { if (!role || demo || hasLeaveTab) { setLeave({ show: false, waiting: 0 }); return; } leaveStatus().then(setLeave); }, [role, demo, leaveMode]);
   useEffect(() => { if (hasLeaveTab || !role) return; launchScreen().then((sc) => { if (sc === 'leave') setLeaveMode(true); }); return onOpenScreen((sc) => { if (sc === 'leave') setLeaveMode(true); }); }, [role]);
@@ -139,7 +140,7 @@ export default function App() {
           ))}
         </View>
       )}
-      {leaveMode && !hasLeaveTab ? <View style={s.fill}><LeaveScreen /></View> : <View style={s.fill}>
+      {leaveMode && !hasLeaveTab ? <View style={s.fill}><LeaveScreen onCount={leaveCount} /></View> : <View style={s.fill}>
         {role === 'admin' && !demo && !job ? (
           <TouchableOpacity onPress={() => setCrewMode(!crewMode)} style={{ paddingVertical: 6, alignItems: 'center', backgroundColor: C.soft }}>
             <Text style={{ color: C.purple, fontWeight: '800' }}>{crewMode ? '‹ Back to the jobs' : 'ACE Scaffolding — crew screen ›'}</Text>

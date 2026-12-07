@@ -21,7 +21,7 @@ export default function ProductionShell() {
           <TouchableOpacity key={k} style={[s.tab, tab === k && s.tabOn]} onPress={() => setTab(k)} activeOpacity={0.8}><Text style={[s.tabT, tab === k && s.tabTOn]}>{l}{k === 'leave' && waiting ? ' (' + waiting + ')' : ''}</Text></TouchableOpacity>
         ))}
       </View>
-      {tab === 'time' ? <TimeScreen /> : tab === 'ship' ? <ShipmentsScreen /> : <LeaveScreen />}
+      {tab === 'time' ? <TimeScreen /> : tab === 'ship' ? <ShipmentsScreen /> : <LeaveScreen onCount={setWaiting} />}
     </View>
   );
 }
