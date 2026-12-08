@@ -8129,7 +8129,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     var key=function(dd){ return y+'-'+(m<10?'0':'')+m+'-'+(dd<10?'0':'')+dd; };
     var h='<div class="chips" style="gap:6px;margin:0 0 10px;align-items:center">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(function(k){ return '<button class="chip'+(k===m?' on':'')+'" data-lvm="'+k+'">'+esc(new Date(y,k-1,1).toLocaleDateString(myLang==='pl'?'pl-PL':'en-GB',{month:'short'}))+'</button>'; }).join('')+'</div>';
     h+='<div class="card2" style="overflow:auto;max-height:calc(100vh - 250px)"><table class="fjl fol lvcal" style="font-size:12px"><thead><tr><th>'+esc(TR('EMPLOYEE'))+'</th>';
-    for(var i=1;i<=n;i++){ var w=new Date(y,m-1,i).getDay(), grey=w===0||w===6||off[key(i)]; h+='<th style="text-align:center;padding:4px 2px;min-width:22px'+(grey?';background:#f1f0f6;color:#9a97ad':'')+'">'+i+'</th>'; }
+    for(var i=1;i<=n;i++){ var w=new Date(y,m-1,i).getDay(), grey=w===0||w===6||off[key(i)]; h+='<th style="text-align:center;padding:4px 2px;min-width:22px'+(grey?';background:#f1f0f6;color:#9a97ad':'')+'">'+i+'<br><span style="font-size:9px;font-weight:400;letter-spacing:0">'+(myLang==='pl'?'NPWŚCPS':'SMTWTFS').charAt(w)+'</span></th>'; }
     h+='</tr></thead><tbody>'+d.team.map(function(t){ var rs=(d.teamRequests||[]).filter(function(r){ return r.user_id===t.user_id&&(r.status==='approved'||r.status==='submitted'||r.status==='recorded'); });
       var row='<tr><td style="font-weight:700;white-space:nowrap">'+esc(t.name)+'</td>';
       for(var i=1;i<=n;i++){ var k=key(i), w=new Date(y,m-1,i).getDay(), grey=w===0||w===6||off[k], r=rs.filter(function(x){ return x.date_from<=k&&x.date_to>=k; })[0];
