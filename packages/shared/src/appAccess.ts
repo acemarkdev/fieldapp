@@ -21,7 +21,7 @@ export const APPS: { key: AppKey; label: string; group: string; desc: string }[]
   { key: 'scaf.enquiries', label: 'Enquiries', group: 'Scaffolding', desc: 'Scaffolding enquiries and quotes (ACE numbers)' },
   { key: 'scaf.jobs', label: 'Jobs', group: 'Scaffolding', desc: 'Scaffolding jobs (ACESC numbers): erection, hire, dismantle' },
   { key: 'scaf.billing', label: 'Hire & invoicing', group: 'Scaffolding', desc: 'Rent runs and requests for invoice to the accounts team (Xero); edit = create, send, mark invoiced / paid' },
-  { key: 'hr.leave', label: 'Leave', group: 'HR', desc: 'Shows the Leave (urlopy) tab in the office: one’s own leave and the requests one approves. All employees, the set-up and every request: admin only' },
+  { key: 'hr.leave', label: 'Leave', group: 'HR', desc: 'Shows the Leave (urlopy) tab in the office: one’s own leave and the requests one approves. All employees, the set-up and every request: admin; Acemark Finance for Acemark staff and Logistics for WEM staff (on by default)' },
   { key: 'scaf.stock', label: 'Stock', group: 'Scaffolding', desc: 'Yard, vans and sites: delivery / collection notes, stocktake, losses, availability forecast; edit = record movements, change the catalogue' },
 ];
 /** Apps of the Fin&Ops / warehouse side — the ones that open the /api/finops routes. */
@@ -34,7 +34,7 @@ export type AppOverrides = Partial<Record<string, Partial<Record<AppKey, AppLeve
 export function defaultAppLevel(role: string | null | undefined, app: AppKey): AppLevel {
   if (role === 'admin') return 'edit';
   if (app.startsWith('scaf.')) return role === 'scaffolding' ? 'edit' : 'off';
-  if (app === 'hr.leave') return 'off';   // HR access is given on Admin ▸ Roles
+  if (app === 'hr.leave') return role === 'acemark_finance' || role === 'logistics' ? 'edit' : 'off';   // leave HR: Acemark Finance (Acemark), Logistics (WEM)
   if (app === 'fin.stock') return can(role, 'finops.view') ? 'view' : 'off';
   return can(role, 'finops.view') ? 'edit' : 'off';
 }

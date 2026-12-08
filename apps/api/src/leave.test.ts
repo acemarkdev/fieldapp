@@ -1,5 +1,5 @@
 // Run: npx tsx apps/api/src/leave.test.ts
-import { workDays, daysOff, serviceAt, annualAllowance, balance, requestFields, canDecide, type Employee, type Req, bulkPick } from './leave';
+import { workDays, daysOff, serviceAt, annualAllowance, balance, requestFields, canDecide, type Employee, type Req, bulkPick, hrOver, actorFor } from './leave';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, got?: unknown) => { if (!cond) { fail++; console.error('✗ ' + name, got === undefined ? '' : JSON.stringify(got)); } };
@@ -57,6 +57,9 @@ ok('added in bulk, no data yet: only sick leave until HR fills it in', !R({ type
   && R({ type: 'annual', date_from: '2027-04-12' }, E({ employment_start: null, allowance_override: 20 })).ok);
 ok('bulk add: WEM = set to WEM; Acemark = an employee ID and not WEM; never inactive', bulkPick('wem', { prod_company: 'wem' }) && !bulkPick('wem', { prod_company: null, employee_id: 'P0001' })
   && bulkPick('acemark', { prod_company: null, employee_id: 'P0001' }) && bulkPick('acemark', { prod_company: 'acemark', employee_id: 'P0002' }) && !bulkPick('acemark', { prod_company: 'wem', employee_id: 'P0003' }) && !bulkPick('acemark', { prod_company: null, employee_id: '' }) && !bulkPick('acemark', { active: false, employee_id: 'P0004' }));
+const fin = actorFor({ id: 'f', name: 'F', role: 'acemark_finance' }), lo = actorFor({ id: 'l', name: 'L', role: 'logistics' }), ad = actorFor({ id: 'a', name: 'A', role: 'admin' }), pr = actorFor({ id: 'p', name: 'P', role: 'production' });
+ok('leave HR: admin all; Acemark Finance → Acemark; Logistics → WEM; never their own; others none', hrOver(ad, { user_id: 'x', company: 'wem' }) && hrOver(fin, { user_id: 'x', company: 'acemark' }) && !hrOver(fin, { user_id: 'x', company: 'wem' })
+  && hrOver(lo, { user_id: 'x', company: 'wem' }) && !hrOver(lo, { user_id: 'x', company: 'acemark' }) && !hrOver(lo, { user_id: 'l', company: 'wem' }) && !hrOver(pr, { user_id: 'x', company: 'wem' }) && !pr.isHr);
 
 if (fail) { console.error(fail + ' failed'); process.exit(1); }
 console.log('leave: all passed');

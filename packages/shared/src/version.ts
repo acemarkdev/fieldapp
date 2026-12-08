@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.107.1';
+export const APP_VERSION = '1.108.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.108.0', date: '2026-12-08', changes: [
+    'Leave (Urlopy): company HR — Acemark Finance for Acemark staff and Logistics for WEM staff see all of that company’s employees and requests, decide any of them, enter leave for them and keep the set-up (Employees, balances, bulk add). Their own leave goes to their manager as anyone’s. Company days off: set by the admin, read-only for them. The Urlopy tab is on by default for both roles.',
+  ] },
   { version: '1.107.1', date: '2026-12-08', changes: [
     'Leave (Urlopy): the tables scroll in their own box, so the tabs and filters stay on top and the column names stay visible while scrolling; in the calendar the names also stay on the left.',
   ] },
