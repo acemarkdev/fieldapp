@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.104.1';
+export const APP_VERSION = '1.104.2';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.104.2', date: '2026-12-08', changes: [
+    'Leave (Urlopy) in the office app in Polish: the tab, every section, table heading, button, window and message — including the server’s messages about limits and balance.',
+  ] },
   { version: '1.104.1', date: '2026-12-06', changes: [
     'Manuals: “Urlopy (aplikacja FitAWindow)” — the leave manual for employees and managers, in Polish with screenshots of the phone app. The production manager and team leader now see Fin&Ops ▸ Manuals with this manual. A printable copy is docs/Urlopy-instrukcja.pdf.',
   ] },
