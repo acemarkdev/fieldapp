@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.104.3';
+export const APP_VERSION = '1.105.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.105.0', date: '2026-12-08', changes: [
+    'Leave (Urlopy) ▸ Employees: “+ Add all WEM staff” adds every active WEM worker not on the list yet, with an empty set-up marked “to fill in” for the admin to complete later. Until the start date (or an allowance) is entered such a person can only record sick leave.',
+  ] },
   { version: '1.104.3', date: '2026-12-08', changes: [
     'Leave (Urlopy): each person sees only their own leave and the requests they approve — their direct reports (and, for a board member, the board’s requests); team balances and the calendar show only those people. Only the admin sees all employees, decides any request and changes the set-up (Employees, Company days off). The same in the office and on the phone.',
   ] },

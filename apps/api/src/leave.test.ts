@@ -52,6 +52,9 @@ ok('one day: the last day defaults to the first', (() => { const x = R({ type: '
 // who decides
 ok('approver: the manager, a board member for the board, HR', canDecide({ approver_id: 'm', user_id: 'u' }, 'm', false, false) && !canDecide({ approver_id: 'm', user_id: 'u' }, 'x', false, false)
   && canDecide({ approver_id: null, user_id: 'b1' }, 'b2', true, false) && canDecide({ approver_id: null, user_id: 'b1' }, 'b1', true, false) && !canDecide({ approver_id: null, user_id: 'b1' }, 'x', false, false) && canDecide({ approver_id: 'm', user_id: 'u' }, 'hr', false, true));
+const blank = E({ employment_start: null, service_years: 0, manager_id: null });
+ok('added in bulk, no data yet: only sick leave until HR fills it in', !R({ type: 'annual', date_from: '2027-04-12' }, blank).ok && R({ type: 'sick', date_from: '2027-04-12' }, blank).ok
+  && R({ type: 'annual', date_from: '2027-04-12' }, E({ employment_start: null, allowance_override: 20 })).ok);
 
 if (fail) { console.error(fail + ' failed'); process.exit(1); }
 console.log('leave: all passed');

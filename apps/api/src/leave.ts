@@ -108,6 +108,7 @@ export function requestFields(b: any, e: Employee, reqs: Req[], balOf: BalOf, of
   if (to < from) return fail(400, 'The last day is before the first.');
   if (+to.slice(0, 4) - +from.slice(0, 4) > 1) return fail(400, 'A request can cover at most two calendar years.');
   if (!e.active) return fail(400, 'This person is not set up for leave — ask HR.');
+  if (setupMissing(e) && type !== 'sick' && !byHr) return fail(400, 'You are not set up for leave yet — ask HR.');   // added in bulk, waiting for HR's data
   const days = workDays(from, to, off).length;
   if (!days && type !== 'sick') return fail(400, 'There is no working day in these dates.');
   if (reqs.some((r) => r.user_id === e.user_id && ACTIVE(r.status) && r.date_from <= to && r.date_to >= from)) return fail(409, 'These dates overlap another request.');
@@ -231,6 +232,17 @@ export async function saveEmployee(tenantId: string, userId: string, b: any): Pr
     children_u14: b?.children_u14 === true, allowance_override: ov, active: b?.active !== false, note: clean(b?.note).slice(0, 300) || null, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
   if (error) throw error; return { ok: true };
 }
+/** Adds every active WEM worker (app_users.prod_company = 'wem') not yet on the list, with an empty set-up for HR to fill
+ *  in later (no start date, no manager). Until the start date is entered they can only record sick leave. */
+export async function addAllWem(tenantId: string): Promise<Result<{ added: number }>> {
+  const [users, emps] = await Promise.all([all<any>('app_users', 'id,active,prod_company', tenantId, (q) => q.eq('prod_company', 'wem')), all<any>('leave_employees', 'user_id', tenantId)]);
+  const have = new Set(emps.map((e) => e.user_id));
+  const rows = users.filter((u) => u.active !== false && !have.has(u.id)).map((u) => ({ tenant_id: tenantId, user_id: u.id, company: 'wem', active: true }));
+  if (rows.length) { const { error } = await db().from('leave_employees').insert(rows); if (error) throw error; }
+  return { ok: true, added: rows.length };
+}
+/** The set-up still waits for HR: no employment start and no allowance set by hand. */
+export const setupMissing = (e: Pick<Employee, 'employment_start' | 'allowance_override'>) => !e.employment_start && e.allowance_override == null;
 export async function saveBalance(tenantId: string, by: string, userId: string, b: any): Promise<Result> {
   const year = Number(b?.year), num = (v: unknown) => Number(String(v ?? 0).replace(',', '.'));
   const carry = num(b?.carryover), used = num(b?.used_before);
