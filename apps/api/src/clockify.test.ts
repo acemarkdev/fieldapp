@@ -1,5 +1,5 @@
 // Production time ▸ Clockify import: reading the "Wpisy" sheet, the job of a task, matching the workers, Polish time.
-import { splitOutsidePlan, parseClockify, jobOfTask, matchWorker, polishInstant, dayOf, timeOf, nameKey } from './clockify';
+import { splitOutsidePlan, parseClockify, jobOfTask, matchWorker, matchRow, polishInstant, dayOf, timeOf, nameKey } from './clockify';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, got?: unknown) => { if (cond) console.log('✓ ' + name); else { fail++; console.log('✗ ' + name, got === undefined ? '' : JSON.stringify(got)); } };
@@ -33,6 +33,12 @@ ok('outside the plan: the worker\'s own jobs, 75/25, back to back inside the row
 ok('outside the plan: a worker with no job that day → the team\'s jobs', bOut.length === 2 && bOut[0].job === 'A' && bOut[0].e.endsWith('10:15:00.000Z') && bOut[1].e.endsWith('10:20:00.000Z'), bOut);
 const none = splitOutsidePlan([P('c', null, '05:00', '06:00')]);
 ok('outside the plan: nobody on a job → stays with no job', none.length === 1 && none[0].job === null && none[0].share === null);
+const U = [{ id: 'a', name: 'Kamil Teodorczyk', email: null, employee_id: 'P0003' }, { id: 'b', name: 'Roman Kozlowski', email: null, employee_id: 'P0006' }];
+const pid = parseClockify([['Data', 'Osoba', 'ID_zasobu', 'Start', 'Koniec', 'Czas', 'Czas [h]', 'Projekt', 'Zadanie', 'Opis'], ['08.12.2026', 'Kto Inny', 'p0006', '6:00', '7:00', '', '1', '', 'Z_439_x', '']]);
+ok('the ID column from the header', pid.rows[0]?.employee_id === 'P0006' && pid.rows[0].start === '06:00', pid.rows);
+const pnoh = parseClockify([['08.12.2026', 'Kamilteodorczykacemark', '6:00', '7:00', '', '1', '', 'Z_439_x', '', 'P0003']]);
+ok('an ID cell found without a header', pnoh.rows[0]?.employee_id === 'P0003');
+ok('match by ID first, else by name; an unknown ID falls back to the name', matchRow({ person: 'Kto Inny', employee_id: 'P0006' }, U)?.id === 'b' && matchRow({ person: 'Kamil Teodorczyk', employee_id: 'P0099' }, U)?.id === 'a' && matchRow({ person: 'Kamil Teodorczyk' }, U)?.id === 'a');
 
 if (fail) { console.error(`\n${fail} FAIL`); process.exit(1); }
 console.log('All Clockify tests passed.');

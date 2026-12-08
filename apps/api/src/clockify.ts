@@ -1,7 +1,7 @@
 // Production time ▸ Clockify import. The production manager exports the day from Clockify into the OneDrive folder
 // "Clockify eksport" (Clockify YYYY-MM-DD.xlsx, sheet "Wpisy": Data, Osoba, Start, Koniec, Czas, Czas [h], Projekt,
-// Zadanie, Opis). Each row becomes an Acemark time entry (source "clockify"): the worker matched to an app user by
-// name (so their hourly rate applies; an unknown name is kept as written and priced at the default rate), the job
+// Zadanie, Opis; from 2026-12-08 also the employee ID, e.g. P0001). Each row becomes an Acemark time entry (source
+// "clockify"): the worker matched to an app user by the employee ID (Users ▸ Employee ID), else by name (so their hourly rate applies; an unknown name is kept as written and priced at the default rate), the job
 // from the Z number in the task ("Z_439_skladanie_…" → Z.439), the task from the task list when the name is on it.
 // "Poza planem …" rows (outside the plan) are shared out over the jobs: each such row is cut into pieces, one per job
 // the worker did that day, in proportion to the worker's hours on those jobs (a worker with no job that day: the
@@ -17,7 +17,7 @@ const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 /** Letters and digits only, lower case, no Polish marks: "Kamil Teodorczyk" → "kamilteodorczyk". */
 export const nameKey = (v: unknown) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]/g, '');
 
-export interface ClockifyRow { date: string; person: string; start: string; end: string; task: string; note: string | null; job_ref: string | null }
+export interface ClockifyRow { date: string; person: string; employee_id?: string | null; start: string; end: string; task: string; note: string | null; job_ref: string | null }
 
 /** "12.11.2026" / "2026-11-12" / an Excel day number → "2026-11-12". */
 export function dayOf(v: unknown): string | null {
@@ -46,24 +46,32 @@ export function jobOfTask(task: string): string | null {
 /** The "Wpisy" sheet (rows of cells, the header first or not) → the entries; rows it cannot read are counted. */
 export function parseClockify(rows: unknown[][]): { rows: ClockifyRow[]; skipped: number; days: string[] } {
   const out: ClockifyRow[] = []; let skipped = 0;
-  let col = { date: 0, person: 1, start: 2, end: 3, task: 7, note: 8 };
+  let col = { date: 0, person: 1, start: 2, end: 3, task: 7, note: 8, id: -1 };
   for (const r of rows) {
     const cells = (r ?? []).map((c) => (typeof c === 'number' ? c : clean(c)));
     const head = cells.map((c) => String(c).toLowerCase());
     if (head.includes('osoba') && head.some((c) => c.startsWith('zadanie'))) {   // the header: take the columns from it
       const at = (re: RegExp, d: number) => { const i = head.findIndex((c) => re.test(c)); return i >= 0 ? i : d; };
-      col = { date: at(/^data$/, 0), person: at(/^osoba$/, 1), start: at(/^start$/, 2), end: at(/^koniec$/, 3), task: at(/^zadanie/, 7), note: at(/^opis/, 8) };
+      col = { date: at(/^data$/, 0), person: at(/^osoba$/, 1), start: at(/^start$/, 2), end: at(/^koniec$/, 3), task: at(/^zadanie/, 7), note: at(/^opis/, 8), id: at(/^(id\b|id[ _]|identyfikator|nr[ _.]*prac)|zasob/, -1) };
       continue;
     }
     if (!cells.some((c) => String(c) !== '')) continue;
     const date = dayOf(cells[col.date]), start = timeOf(cells[col.start]), end = timeOf(cells[col.end]);
-    const person = clean(cells[col.person]), task = clean(cells[col.task]);
+    // the employee ID: its column, else any cell that looks like one ("P0001")
+    const idCell = col.id >= 0 ? clean(cells[col.id]) : String(cells.find((c) => EMP_ID.test(String(c))) ?? '');
+    const person = clean(cells[col.person]) || idCell, task = clean(cells[col.task]);
     if (!date || !start || !end || !person || !task) { skipped++; continue; }
-    out.push({ date, person: person.slice(0, 120), start, end, task: task.slice(0, 160), note: clean(cells[col.note]).slice(0, 300) || null, job_ref: jobOfTask(task) });
+    out.push({ date, person: person.slice(0, 120), employee_id: idCell ? idCell.toUpperCase().slice(0, 40) : null, start, end, task: task.slice(0, 160), note: clean(cells[col.note]).slice(0, 300) || null, job_ref: jobOfTask(task) });
   }
   return { rows: out, skipped, days: [...new Set(out.map((x) => x.date))].sort() };
 }
 
+const EMP_ID = /^P\d{3,5}$/i;
+/** The worker of a row: by the employee ID when the row has one that a user carries, else by name. */
+export function matchRow(r: Pick<ClockifyRow, 'person' | 'employee_id'>, users: { id: string; name: string | null; email: string | null; employee_id?: string | null }[]) {
+  if (r.employee_id) { const k = r.employee_id.toUpperCase(), byId = users.filter((u) => String(u.employee_id ?? '').toUpperCase() === k); if (byId.length === 1) return byId[0]; }
+  return matchWorker(r.person, users);
+}
 /** A Clockify name → the app user it is: the whole name ("Kamilteodorczyk" = "Kamil Teodorczyk"), the e-mail's
  *  first part, or initial + surname ("G.kozlowski" = "Grzegorz Kozłowski"). */
 export function matchWorker(person: string, users: { id: string; name: string | null; email: string | null }[]): { id: string; name: string | null; email: string | null } | null {
@@ -109,7 +117,7 @@ export async function importClockify(tenantId: string, by: string, rows: unknown
   if (p.days.length > 31) return fail(400, 'At most 31 days in one import.');
   const company: ProdCompany = 'acemark', co = await companyReady();
   const [usersR, tasksR] = await Promise.all([
-    db().from('app_users').select('id,name,email').eq('tenant_id', tenantId),
+    db().from('app_users').select('id,name,email,employee_id').eq('tenant_id', tenantId).then((r: any) => r.error && /employee_id/.test(String(r.error.message)) ? db().from('app_users').select('id,name,email').eq('tenant_id', tenantId) : r),
     db().from('prod_tasks').select('id,export_name,job_key').eq('tenant_id', tenantId),
   ]);
   if (usersR.error) throw usersR.error; if (tasksR.error) throw tasksR.error;
@@ -121,7 +129,7 @@ export async function importClockify(tenantId: string, by: string, rows: unknown
     const s = polishInstant(r.date, r.start); let e = polishInstant(r.date, r.end);
     if (Date.parse(e) < Date.parse(s)) e = new Date(Date.parse(e) + 86400000).toISOString();   // past midnight
     const h = (Date.parse(e) - Date.parse(s)) / 3600000; if (h > 16) continue;
-    const u = matchWorker(r.person, users); if (!u) unmatched.add(r.person);
+    const u = matchRow(r, users); if (!u) unmatched.add(r.employee_id ? r.person + ' (' + r.employee_id + ')' : r.person);
     const t = taskBy.get(nameKey(r.task));
     // the job comes only from a Z number in the task — a task without one ("Poza planem") never goes to a job,
     // even when the task list has a task of that name with a job code of its own
