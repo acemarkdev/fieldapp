@@ -249,8 +249,10 @@ export async function updateJobItem(tenantId: string, itemId: string, b: any): P
  *  glass also reached the job on the RW from Subiekt. The line stays (crossed out); the costs sync keeps the flag. */
 export async function setJobItemExcluded(tenantId: string, itemId: string, excluded: boolean, by: string, note: unknown): Promise<Result<{ reference: string }>> {
   if (!(await colReady('fin_job_items', 'excluded'))) return fail(409, 'Excluding a cost line needs migration 0125 first.');
-  const cur = await db().from('fin_job_items').select('source').eq('tenant_id', tenantId).eq('id', itemId).maybeSingle();
+  const cur = await db().from('fin_job_items').select('source,kind').eq('tenant_id', tenantId).eq('id', itemId).maybeSingle();
   if (cur.error) throw cur.error;
+  // Transport is typed by hand only (migration 0129): a monday transport line is never counted again
+  if (!excluded && (cur.data as any)?.source === 'monday' && (cur.data as any)?.kind === 'transport') return fail(409, 'Transport is typed by hand in Job costs — a monday transport line is not counted.');
   if (cur.data && (cur.data as any).source !== 'monday') return fail(409, 'Only a line booked from a monday invoice can be excluded — a typed line can be changed or deleted.');
   const e = await itemJob(tenantId, itemId); if (!e.ok) return e;
   const n = String(note ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
