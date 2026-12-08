@@ -1,6 +1,6 @@
-// A user manual (Markdown, apps/api/assets/manuals) → a printable A4 PDF: WEM logo, Liberation Sans (Polish letters),
+// A user manual (Markdown, apps/api/assets/manuals) → a printable A4 PDF: title band, Liberation Sans (Polish letters),
 // headings, numbered and bullet lists, tables, and images on consecutive lines as one row with captions. QR codes
-// (qr-*.png) float at the right of the text that follows them; a screenshot row is kept to 200 pt high.
+// (qr-*.png) float at the right of the text that follows them; a screenshot row is kept to 185 pt high.
 // Run: node scripts/manual-pdf.cjs apps/api/assets/manuals/urlopy.md docs/Urlopy-instrukcja.pdf
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,7 @@ const PDFDocument = require('pdfkit');
 const A = path.join(__dirname, '../apps/api/assets');
 const md = fs.readFileSync(process.argv[2], 'utf8').replace(/\r/g, '').replace(/\u25b8/g, '\u203a');   // ▸ is not in the font
 const OUT = process.argv[3];
-const doc = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 40, left: 44, right: 44 }, info: { Title: 'Urlopy w aplikacji FitAWindow — instrukcja', Author: 'WEM' } });
+const doc = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 40, left: 44, right: 44 }, info: { Title: 'Urlopy w aplikacji FitAWindow — instrukcja', Author: 'ACE Group' } });
 doc.pipe(fs.createWriteStream(OUT));
 doc.registerFont('R', A + '/labels/LiberationSans-Regular.ttf'); doc.registerFont('B', A + '/labels/LiberationSans-Bold.ttf');
 const W = doc.page.width - 88, L = 44, PURPLE = '#3a2b72', LINE = '#d9d6e8', FS = 9;
@@ -28,12 +28,11 @@ const lines = md.split('\n'); let i = 0;
 while (i < lines.length) {
   const l = lines[i].trim();
   if (!l) { i++; continue; }
-  if (l.startsWith('# ')) {   // the title band with the logo
+  if (l.startsWith('# ')) {   // the title band (no company logo: the manual is for every company)
     const top = doc.y; doc.font('B').fontSize(15);
-    const bh = Math.max(46, doc.heightOfString(l.slice(2), { width: W - 100 }) + 26);
+    const bh = Math.max(46, doc.heightOfString(l.slice(2), { width: W - 28 }) + 26);
     doc.rect(L, top, W, bh).fill(PURPLE);
-    try { doc.image(A + '/labels/wem-logo.jpg', L + W - 70, top + (bh - 32) / 2, { fit: [62, 32] }); } catch (e) { /* no logo */ }
-    doc.font('B').fontSize(15).fillColor('#ffffff').text(l.slice(2), L + 14, top + 13, { width: W - 100 });
+    doc.font('B').fontSize(15).fillColor('#ffffff').text(l.slice(2), L + 14, top + 13, { width: W - 28 });
     doc.y = top + bh + 10; doc.x = L; i++; continue;
   }
   if (l.startsWith('## ')) { clear(); ensure(40); doc.moveDown(0.35); doc.font('B').fontSize(11.5).fillColor(PURPLE).text(l.slice(3), L, doc.y, { width: W }); doc.moveTo(L, doc.y + 1).lineTo(L + W, doc.y + 1).lineWidth(0.6).strokeColor(LINE).stroke(); doc.moveDown(0.3); i++; continue; }
@@ -53,7 +52,7 @@ while (i < lines.length) {
     if (!qr) clear();
     const gap = qr ? 18 : 12; let iw = qr ? 84 : (W - gap * (imgs.length - 1)) / imgs.length;
     let dims = imgs.map((im) => { const o = doc.openImage(im.file); return { w: iw, h: iw * o.height / o.width }; });
-    const maxH = 200, tall = Math.max(...dims.map((d) => d.h));
+    const maxH = 185, tall = Math.max(...dims.map((d) => d.h));
     if (!qr && tall > maxH) { iw = iw * maxH / tall; dims = dims.map((d) => ({ w: iw, h: d.h * maxH / tall })); }
     const rowW = imgs.length * iw + gap * (imgs.length - 1), x0 = qr ? L + W - rowW : L + (W - rowW) / 2;
     doc.font('R').fontSize(7.5); const capH = Math.max(...imgs.map((im) => doc.heightOfString(im.cap, { width: iw })));

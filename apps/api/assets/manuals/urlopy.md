@@ -10,8 +10,9 @@ Wnioski urlopowe i zwolnienia lekarskie zgłaszasz w telefonie, w aplikacji **Fi
 Nie masz aplikacji? Zeskanuj kod aparatem telefonu i zainstaluj **FitAWindow** ze sklepu.
 
 1. Otwórz aplikację **FitAWindow** i zaloguj się jak zwykle.
-2. U góry wybierz zakładkę **Urlopy** (obok Czasu pracy i Wysyłek).
-3. Jeśli widzisz napis „Nie masz jeszcze ustawionego urlopu”, poproś kadry o wpisanie Cię do systemu.
+2. Gdy aplikacja zapyta o powiadomienia, **koniecznie wybierz Zezwól** — tak dowiesz się, że Twój wniosek został zatwierdzony albo odrzucony.
+3. Wybierz **Urlopy** — zakładkę obok Czasu pracy albo przycisk na górnym pasku.
+4. Jeśli widzisz napis „Nie masz jeszcze ustawionego urlopu”, poproś kadry o wpisanie Cię do systemu.
 
 ![Zakładka Urlopy: saldo, przyciski i moje wnioski](lv1.png)
 ![Wniosek: wybór rodzaju urlopu](lv2.png)
@@ -83,12 +84,12 @@ W biurze to samo jest w **Produkcja ▸ Leave (urlopy)**, razem z saldami całeg
 
 ## 7. Powiadomienia
 
-Po instalacji wersji **0.79.0** aplikacja raz zapyta o zgodę na powiadomienia — wybierz **Zezwól**. Wtedy:
+Powiadomienia są ważne dla **wszystkich**, nie tylko dla przełożonych. Po zalogowaniu (wersja **0.79.0** lub nowsza) aplikacja raz zapyta o zgodę — wybierz **Zezwól**. Wtedy:
 
-- przełożony dostaje powiadomienie o nowym wniosku i o zgłoszonym L4,
-- pracownik dostaje powiadomienie, gdy wniosek zostanie zatwierdzony lub odrzucony.
+- **każdy pracownik** dostaje powiadomienie, gdy jego wniosek zostanie **zatwierdzony** albo **odrzucony** (z powodem odrzucenia),
+- **przełożony** dostaje dodatkowo powiadomienie o nowym wniosku i o zgłoszonym L4.
 
-Dotknięcie powiadomienia otwiera zakładkę **Urlopy**.
+Dotknięcie powiadomienia otwiera **Urlopy**. Jeśli wybrałeś „Nie zezwalaj”, włącz je w telefonie: iPhone — **Ustawienia › Powiadomienia › FitAWindow › Zezwalaj na powiadomienia**; Android — **Ustawienia › Aplikacje › FitAWindow › Powiadomienia**.
 
 ## 8. Pytania
 
@@ -96,4 +97,3 @@ Dotknięcie powiadomienia otwiera zakładkę **Urlopy**.
 | --- | --- |
 | Liczba dni się nie zgadza | Zgłoś to kadrom — wpisują dni z poprzedniego roku i wykorzystane przed aplikacją |
 | Nie widzę zakładki Urlopy | Zaktualizuj aplikację: zamknij ją całkiem i otwórz dwa razy |
-| Kto zatwierdza mój urlop? | Twój przełożony — ustawiają go kadry |
