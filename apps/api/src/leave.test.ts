@@ -1,5 +1,5 @@
 // Run: npx tsx apps/api/src/leave.test.ts
-import { workDays, daysOff, serviceAt, annualAllowance, balance, requestFields, canDecide, type Employee, type Req } from './leave';
+import { workDays, daysOff, serviceAt, annualAllowance, balance, requestFields, canDecide, type Employee, type Req, bulkPick } from './leave';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, got?: unknown) => { if (!cond) { fail++; console.error('✗ ' + name, got === undefined ? '' : JSON.stringify(got)); } };
@@ -55,6 +55,8 @@ ok('approver: the manager, a board member for the board, HR', canDecide({ approv
 const blank = E({ employment_start: null, service_years: 0, manager_id: null });
 ok('added in bulk, no data yet: only sick leave until HR fills it in', !R({ type: 'annual', date_from: '2027-04-12' }, blank).ok && R({ type: 'sick', date_from: '2027-04-12' }, blank).ok
   && R({ type: 'annual', date_from: '2027-04-12' }, E({ employment_start: null, allowance_override: 20 })).ok);
+ok('bulk add: WEM = set to WEM; Acemark = an employee ID and not WEM; never inactive', bulkPick('wem', { prod_company: 'wem' }) && !bulkPick('wem', { prod_company: null, employee_id: 'P0001' })
+  && bulkPick('acemark', { prod_company: null, employee_id: 'P0001' }) && bulkPick('acemark', { prod_company: 'acemark', employee_id: 'P0002' }) && !bulkPick('acemark', { prod_company: 'wem', employee_id: 'P0003' }) && !bulkPick('acemark', { prod_company: null, employee_id: '' }) && !bulkPick('acemark', { active: false, employee_id: 'P0004' }));
 
 if (fail) { console.error(fail + ' failed'); process.exit(1); }
 console.log('leave: all passed');

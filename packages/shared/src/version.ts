@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.106.1';
+export const APP_VERSION = '1.107.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.107.0', date: '2026-12-08', changes: [
+    'Leave (Urlopy) for Acemark: each person has a company (WEM / Acemark) in the set-up; the Employees list has a Company column and a filter (All / WEM / Acemark); “+ Add all Acemark staff” adds every active Acemark worker with an employee ID (Users ▸ Employee ID) not on the list yet, with an empty set-up to fill in. Same Polish rules and company days off for both.',
+  ] },
   { version: '1.106.1', date: '2026-12-08', changes: [
     'Clockify import: a worker is matched by the employee ID in the export (an ID column, e.g. ID_zasobu, or a cell like P0001) to Users ▸ Employee ID, and by name when there is no ID or no user carries it.',
   ] },

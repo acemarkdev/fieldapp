@@ -1,4 +1,5 @@
-// Leave (urlopy) under Polish law — WEM staff on employment contracts first (Acemark later; ACE Scaffolding under UK law).
+// Leave (urlopy) under Polish law — WEM and Acemark staff on employment contracts (leave_employees.company; ACE
+// Scaffolding later, under UK law). Both companies share the rules and the company days off.
 //   • Annual leave (urlop wypoczynkowy): 20 days with under 10 years of service, 26 days from 10 years — the years
 //     include education (HR enters the years at the employment start). The year in which someone reaches 10 years
 //     gives 26. Someone who starts during the year gets the months left of it (1/12 a month, rounded up to a day).
@@ -228,16 +229,23 @@ export async function saveEmployee(tenantId: string, userId: string, b: any): Pr
   const sy = Number(String(b?.service_years ?? 0).replace(',', '.')); if (!Number.isFinite(sy) || sy < 0 || sy > 60) return fail(400, 'Years of service: 0–60.');
   const ov = clean(b?.allowance_override) === '' ? null : Number(b.allowance_override); if (ov !== null && (!Number.isInteger(ov) || ov < 0 || ov > 60)) return fail(400, 'Allowance: whole days, 0–60.');
   const mgr = clean(b?.manager_id) || null; if (mgr === userId) return fail(400, 'A person cannot be their own manager.');
-  const { error } = await db().from('leave_employees').upsert({ tenant_id: tenantId, user_id: userId, company: 'wem', manager_id: mgr, is_board: b?.is_board === true, employment_start: start || null, service_years: sy,
+  const co = clean(b?.company); if (co && !(LEAVE_COMPANIES as readonly string[]).includes(co)) return fail(400, 'Choose the company.');
+  const { error } = await db().from('leave_employees').upsert({ tenant_id: tenantId, user_id: userId, ...(co ? { company: co } : {}), manager_id: mgr, is_board: b?.is_board === true, employment_start: start || null, service_years: sy,
     children_u14: b?.children_u14 === true, allowance_override: ov, active: b?.active !== false, note: clean(b?.note).slice(0, 300) || null, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
   if (error) throw error; return { ok: true };
 }
-/** Adds every active WEM worker (app_users.prod_company = 'wem') not yet on the list, with an empty set-up for HR to fill
- *  in later (no start date, no manager). Until the start date is entered they can only record sick leave. */
-export async function addAllWem(tenantId: string): Promise<Result<{ added: number }>> {
-  const [users, emps] = await Promise.all([all<any>('app_users', 'id,active,prod_company', tenantId, (q) => q.eq('prod_company', 'wem')), all<any>('leave_employees', 'user_id', tenantId)]);
+export const LEAVE_COMPANIES = ['wem', 'acemark'] as const;
+export type LeaveCompany = typeof LEAVE_COMPANIES[number];
+/** Who a bulk add takes: WEM — the users set to WEM (app_users.prod_company); Acemark — the users with an employee ID
+ *  (Users ▸ Employee ID, P0001…) who are not set to WEM. */
+export const bulkPick = (company: LeaveCompany, u: { active?: boolean | null; prod_company?: string | null; employee_id?: string | null }) =>
+  u.active !== false && (company === 'wem' ? u.prod_company === 'wem' : u.prod_company !== 'wem' && !!String(u.employee_id ?? '').trim());
+/** Adds every active worker of the company not yet on the list, with an empty set-up for HR to fill in later (no start
+ *  date, no manager). Until the start date is entered they can only record sick leave. */
+export async function addAllOf(tenantId: string, company: LeaveCompany): Promise<Result<{ added: number }>> {
+  const [users, emps] = await Promise.all([all<any>('app_users', company === 'wem' ? 'id,active,prod_company' : 'id,active,prod_company,employee_id', tenantId), all<any>('leave_employees', 'user_id', tenantId)]);
   const have = new Set(emps.map((e) => e.user_id));
-  const rows = users.filter((u) => u.active !== false && !have.has(u.id)).map((u) => ({ tenant_id: tenantId, user_id: u.id, company: 'wem', active: true }));
+  const rows = users.filter((u) => bulkPick(company, u) && !have.has(u.id)).map((u) => ({ tenant_id: tenantId, user_id: u.id, company, active: true }));
   if (rows.length) { const { error } = await db().from('leave_employees').insert(rows); if (error) throw error; }
   return { ok: true, added: rows.length };
 }
