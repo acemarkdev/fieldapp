@@ -4,6 +4,11 @@ Wnioski urlopowe i zwolnienia lekarskie zgłaszasz w telefonie, w aplikacji **Fi
 
 ## 1. Gdzie to jest
 
+![Android — Google Play](qr-android.png)
+![iPhone — App Store](qr-ios.png)
+
+Nie masz aplikacji? Zeskanuj kod aparatem telefonu i zainstaluj **FitAWindow** ze sklepu.
+
 1. Otwórz aplikację **FitAWindow** i zaloguj się jak zwykle.
 2. U góry wybierz zakładkę **Urlopy** (obok Czasu pracy i Wysyłek).
 3. Jeśli widzisz napis „Nie masz jeszcze ustawionego urlopu”, poproś kadry o wpisanie Cię do systemu.
