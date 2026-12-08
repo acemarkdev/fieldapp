@@ -4299,10 +4299,12 @@ const server = createServer(async (req, res) => {
       const langs = await getUserLanguages(ctx.tenant_id);
       const biz = await getUserBusinessesMap(ctx.tenant_id);
       const pco = await prodCompanyMap(ctx.tenant_id);
-      send(res, 200, {
+      const eids = new Map<string, string>(); let eidReady = true;
+      { const r = await db().from('app_users').select('id,employee_id').eq('tenant_id', ctx.tenant_id); if (r.error) eidReady = false; else for (const x of r.data ?? []) if ((x as any).employee_id) eids.set((x as any).id, (x as any).employee_id); }
+      send(res, 200, { employeeIdReady: eidReady,
         me: ctx.id, roles: ROLES, businessList: BUSINESSES.map((b) => ({ key: b.key, name: b.name, country: b.country })),
         teams: teams.map((t) => ({ id: t.id, name: t.name, active: t.active })),
-        users: users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: u.active, has_login: !!u.auth_user_id, team_id: u.team_id, client_code: u.client_code ?? '', language: langs[u.id] ?? '', businesses: userBusinesses(u.role, biz[u.id] ?? null), businessesSet: Array.isArray(biz[u.id]), prod_company: pco.get(u.id) ?? 'acemark' })), prodCompanies: PROD_COMPANIES,
+        users: users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: u.active, has_login: !!u.auth_user_id, team_id: u.team_id, client_code: u.client_code ?? '', language: langs[u.id] ?? '', businesses: userBusinesses(u.role, biz[u.id] ?? null), businessesSet: Array.isArray(biz[u.id]), prod_company: pco.get(u.id) ?? 'acemark', employee_id: eids.get(u.id) ?? '' })), prodCompanies: PROD_COMPANIES,
       });
       return;
     }
@@ -4364,6 +4366,11 @@ const server = createServer(async (req, res) => {
       }
       if ('prod_company' in b) {   // production time: the company the user works in (Acemark / WEM)
         try { await setUserProdCompany(id, ctx.tenant_id, b.prod_company); } catch (err: any) { send(res, 400, { error: /prod_company/.test(String(err?.message)) ? 'Run migration 0107 first.' : (err?.message ?? String(err)) }); return; }
+      }
+      if ('employee_id' in b) {   // the ID that identifies the person across systems (Acemark: P0001…), unique
+        const v = String(b.employee_id ?? '').trim().toUpperCase().slice(0, 40) || null;
+        const { error } = await db().from('app_users').update({ employee_id: v }).eq('tenant_id', ctx.tenant_id).eq('id', id);
+        if (error) { send(res, 400, { error: /duplicate|unique/i.test(error.message) ? 'This employee ID is already used by another user.' : /employee_id/.test(error.message) ? 'Run migration 0128 first.' : error.message }); return; }
       }
       if ('businesses' in b) {   // which businesses (home page tiles) the user sees; null = the role's default
         const f = businessesField(b.businesses);
@@ -5697,13 +5704,13 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       </div>
       <div class="ferr" id="userErr" style="padding:6px 2px 0"></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px">
-        <input id="usrQ" class="tinput" style="min-width:280px" placeholder="Search: name, email, role, client or team" oninput="filterUsers()">
+        <input id="usrQ" class="tinput" style="min-width:280px" placeholder="Search: name, employee ID, email, role, client or team" oninput="filterUsers()">
         <select id="usrRole" class="tinput" onchange="filterUsers()"><option value="">All roles</option></select>
         <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="usrInactive" onchange="filterUsers()" checked> Show inactive</label>
         <span class="sub" id="usrCount" style="margin:0 0 0 auto"></span>
       </div>
       <div class="card2" style="margin-top:10px;overflow-x:auto"><table style="width:100%"><thead><tr>
-        <th>NAME</th><th>EMAIL</th><th>ROLE</th><th>CLIENT</th><th>TEAM</th><th title="Which businesses the user sees on the home page. Unticked all = the default for the role. Admin always sees all.">BUSINESSES</th><th title="Interface language. Default = English. Polish currently covers the Fin&amp;Ops screens.">LANGUAGE</th><th>LOGIN</th><th>STATUS</th><th></th>
+        <th>NAME</th><th title="The ID that identifies the person across systems (Acemark: P0001…)">EMPLOYEE ID</th><th>EMAIL</th><th>ROLE</th><th>CLIENT</th><th>TEAM</th><th title="Which businesses the user sees on the home page. Unticked all = the default for the role. Admin always sees all.">BUSINESSES</th><th title="Interface language. Default = English. Polish currently covers the Fin&amp;Ops screens.">LANGUAGE</th><th>LOGIN</th><th>STATUS</th><th></th>
       </tr></thead><tbody id="userRows"></tbody></table></div>
       <div class="sub" style="margin-top:8px">A <b>fitter's</b> team decides which items they see in the phone app. Set it here; item→team assignment itself comes from Monday (Sync tab → Pull fitters). A <b>customer</b> only signs in to a read-only portal — set their <b>CLIENT</b> code (e.g. AXS) to control which jobs they can see and download the rate-free install report for.</div>
     </main>
@@ -11046,7 +11053,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   async function loadUsers(){
     var data=await (await api('/api/users')).json();
     var tb=document.getElementById('userRows');
-    if(data.error){tb.innerHTML='<tr><td colspan="10" style="padding:16px;color:var(--muted)">'+esc(data.error)+'</td></tr>';return;}
+    if(data.error){tb.innerHTML='<tr><td colspan="11" style="padding:16px;color:var(--muted)">'+esc(data.error)+'</td></tr>';return;}
     myId=data.me; var allTeams=data.teams||[];
     if(data.roles&&data.roles.length)USER_ROLES=data.roles; // single source of truth from the server (incl. invoice_manager)
     function roleLabel(r){return r==='invoice_manager'?'invoice manager':r;}
@@ -11058,6 +11065,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       var self=u.id===myId;
       var attr=function(s){return esc(s).replace(/"/g,'&quot;');};
       var nameInput='<input class="tname" value="'+attr(u.name)+'" onchange="saveUserField(\\''+u.id+'\\',\\'name\\',this.value)">';
+      var eidInput=data.employeeIdReady===false?'<span style="color:var(--muted);font-size:11px" title="Run migration 0128 first">—</span>':'<input class="tname" style="width:72px;text-transform:uppercase" placeholder="P0000" value="'+attr(u.employee_id||'')+'" onchange="saveUserField(\\''+u.id+'\\',\\'employee_id\\',this.value)">';
       var emailInput='<input class="tname" style="width:100%;min-width:205px" value="'+attr(u.email)+'" onchange="saveUserField(\\''+u.id+'\\',\\'email\\',this.value)">';
       var roleSel='<select class="sel" '+(self?'disabled':'')+' onchange="saveUserField(\\''+u.id+'\\',\\'role\\',this.value)">'+USER_ROLES.map(function(r){return opt(r,roleLabel(r),u.role)}).join('')+'</select>';
       if(['production','production_lead','production_manager','warehouse'].indexOf(u.role)>=0&&(data.prodCompanies||[]).length)roleSel+='<div style="margin-top:4px" title="'+attr(TR('Production time: the company this person works for — they see only its tasks and entries'))+'"><select class="sel" onchange="saveUserField(\\''+u.id+'\\',\\'prod_company\\',this.value)">'+(data.prodCompanies||[]).map(function(c){ return opt(c.key,TR('Time:')+' '+c.name,u.prod_company||'acemark'); }).join('')+'</select></div>';
@@ -11083,9 +11091,9 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       var tr=document.createElement('tr');
       // what the search box matches: name, email, role, client code and team
       var teamName=(allTeams.filter(function(t){return t.id===u.team_id;})[0]||{}).name||'';
-      tr.setAttribute('data-q',[u.name,u.email,u.role,roleLabel(u.role),u.client_code,teamName].join(' ').toLowerCase());
+      tr.setAttribute('data-q',[u.name,u.employee_id,u.email,u.role,roleLabel(u.role),u.client_code,teamName].join(' ').toLowerCase());
       tr.setAttribute('data-role',u.role||''); tr.setAttribute('data-active',u.active?'1':'0');
-      tr.innerHTML='<td>'+nameInput+'</td><td>'+emailInput+'</td><td>'+roleSel+'</td><td>'+clientCell+'</td><td>'+teamSel+'</td><td>'+bizCell+'</td><td>'+langSel+'</td><td>'+login+'</td><td>'+status+'</td><td style="text-align:right;white-space:nowrap">'+actions+'</td>';
+      tr.innerHTML='<td>'+nameInput+'</td><td>'+eidInput+'</td><td>'+emailInput+'</td><td>'+roleSel+'</td><td>'+clientCell+'</td><td>'+teamSel+'</td><td>'+bizCell+'</td><td>'+langSel+'</td><td>'+login+'</td><td>'+status+'</td><td style="text-align:right;white-space:nowrap">'+actions+'</td>';
       tb.appendChild(tr);
     });
     filterUsers();

@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.105.0';
+export const APP_VERSION = '1.106.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.106.0', date: '2026-12-08', changes: [
+    'Users: a new Employee ID column — the ID that identifies a person across systems (Acemark: P0001…). Unique, editable, and the user search finds it. Migration 0128 adds it and fills in the Acemark IDs P0001–P0012 by name.',
+  ] },
   { version: '1.105.0', date: '2026-12-08', changes: [
     'Leave (Urlopy) ▸ Employees: “+ Add all WEM staff” adds every active WEM worker not on the list yet, with an empty set-up marked “to fill in” for the admin to complete later. Until the start date (or an allowance) is entered such a person can only record sick leave.',
   ] },
