@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.109.0';
+export const APP_VERSION = '1.110.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.110.0', date: '2026-12-08', changes: [
+    'Subiekt: advance invoices from the year before (e.g. 2025 prepayments of a job finished in 2026, like Z.332) now reach the Sales tab and the job’s sales. The agent 1.3 sends last year’s advances; the app keeps one only when its job also has a document from this year, so jobs wholly in the earlier year do not change. Needs the new agent script on the Subiekt computer.',
+  ] },
   { version: '1.109.0', date: '2026-12-08', changes: [
     'Job costs: Transport is typed by hand only. Migration 0129 excludes the Transport lines booked from monday invoices on open jobs (they stay crossed out, count nowhere and cannot be included again); the Transport cell then takes the typed amount. Locked jobs are left as they are.',
   ] },

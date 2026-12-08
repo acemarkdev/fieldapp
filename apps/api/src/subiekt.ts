@@ -326,11 +326,24 @@ export async function applyDocs(tenantId: string): Promise<SyncSummary> {
   return { at: now, docs: docs.length, sales: { added: sp.insert.length, updated: sp.update.filter((u) => !u.adopted).length, adopted: sp.update.filter((u) => u.adopted).length, removed: sp.remove.length, duplicatesRemoved: dups.length },
     material: { lines: mp.upsert.length, removed: mp.remove.length - mp.typedReplaced, jobsCreated: mp.createJobs.length, typedReplaced: mp.typedReplaced, lockedSkipped: mp.lockedSkipped }, toCheck: docsToCheck(docs).length };
 }
+/** Advance invoices from before the agent's start date (`since`; the agent 1.3 also sends advances — FL that is not a
+ *  closing one, and KFL — from the year before): one is kept only when its job also has a document from `since` on,
+ *  i.e. a job paid in advance last year and finished this year (Z.332). The advances of a job wholly in the earlier year
+ *  are dropped, so its sales stay as they were. Without `since` nothing is dropped. */
+export function keepCarriedAdvances(docs: SubDoc[], since: string | null): SubDoc[] {
+  if (!since || !/^\d{4}-\d{2}-\d{2}$/.test(since)) return docs;
+  const byId = new Map(docs.map((d) => [d.doc_id, d])), day = (d: SubDoc) => d.issued ?? d.sold ?? '';
+  const early = (d: SubDoc) => !!day(d) && day(d) < since;
+  const jobOf = (d: SubDoc) => { const c = classifyDoc(d, byId); return c.job_ref ? referenceKey(c.job_ref) : null; };
+  const current = new Set(docs.filter((d) => !early(d)).map(jobOf).filter((k): k is string => !!k));
+  return docs.filter((d) => !early(d) || ((d.symbol === 'FL' || d.symbol === 'KFL') && !!jobOf(d) && current.has(jobOf(d)!)));
+}
 /** A snapshot from the agent: store it (documents no longer in Subiekt are dropped) and rebuild. */
 export async function receiveSnapshot(tenantId: string, body: any): Promise<{ ok: true; summary: SyncSummary } | { ok: false; status: number; error: string }> {
   const raw: any[] = Array.isArray(body?.docs) ? body.docs : [];
-  const docs = raw.map(docFromAgent).filter((d): d is SubDoc => !!d);
-  if (!raw.length || docs.length < raw.length * 0.9) return { ok: false, status: 400, error: 'The snapshot is empty or malformed; nothing was changed.' };
+  const read = raw.map(docFromAgent).filter((d): d is SubDoc => !!d);
+  if (!raw.length || read.length < raw.length * 0.9) return { ok: false, status: 400, error: 'The snapshot is empty or malformed; nothing was changed.' };
+  const docs = keepCarriedAdvances(read, clean(body?.since) || null);
   const have = await all<any>('fin_subiekt_docs', 'doc_id', tenantId);
   // a snapshot that has lost most of what was there is more likely a broken query than real deletions
   if (have.length > 50 && docs.length < have.length * 0.5) return { ok: false, status: 409, error: 'The snapshot has far fewer documents than last time; nothing was changed.' };

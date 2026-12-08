@@ -1,5 +1,5 @@
 // Run: npx tsx apps/api/src/subiekt.test.ts   (the examples are real subtitles from the Subiekt database)
-import { zNumbers, okCode, classifyDoc, toPln, saleRow, planSales, planMaterial, docsToCheck, docFromAgent, countryCode, refCountry, withLinks, notedInvoices, typedDuplicates, type SubDoc } from './subiekt';
+import { zNumbers, okCode, classifyDoc, toPln, saleRow, planSales, planMaterial, docsToCheck, docFromAgent, countryCode, refCountry, withLinks, notedInvoices, typedDuplicates, keepCarriedAdvances, type SubDoc } from './subiekt';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, got?: unknown) => { if (!cond) { fail++; console.error('✗ ' + name, got === undefined ? '' : JSON.stringify(got)); } };
@@ -121,5 +121,10 @@ ok('…but not when Subiekt has its own number or the document is already placed
 const jsz = doc('FS', 'J.Sz. ', 'Prowizja - sierpień 2026 J.Sz. ', 13560, { number: 'FS 1/ACE/09/2026', not_job: true, not_job_reason: 'recharge' });
 ok('an invoice marked as a recharge of costs is not a sale (producer Recharge) and leaves the list', saleRow(jsz, classifyDoc(jsz)).producer === 'Recharge' && saleRow(jsz, classifyDoc(jsz)).needs_check === null && !docsToCheck([jsz]).length
   && saleRow({ ...jsz, not_job_reason: 'other_income' }, classifyDoc(jsz)).producer === null && saleRow({ ...jsz, not_job_reason: 'recharge_commission' }, classifyDoc(jsz)).producer === 'Recharge commission');
+{ const a = doc('FL', 'Z.332', null, 1000, { issued: '2025-11-10' }), b = doc('FS', 'Z.332', null, 3000, { issued: '2026-02-10' }), c = doc('FL', 'Z.290', null, 500, { issued: '2025-06-01' }), k = doc('KFL', 'Z.332', null, -100, { issued: '2025-12-01' }), r = doc('FS', 'Z.290', null, 900, { issued: '2025-08-01' });
+  const kept = keepCarriedAdvances([a, b, c, k, r], '2026-01-01').map((d) => d.doc_id);
+  ok('last year’s advances kept only for a job with a document this year', kept.includes(a.doc_id) && kept.includes(k.doc_id) && kept.includes(b.doc_id) && !kept.includes(c.doc_id) && !kept.includes(r.doc_id), kept);
+  ok('no since: nothing dropped', keepCarriedAdvances([a, c], null).length === 2); }
+
 if (fail) { console.error(fail + ' failed'); process.exit(1); }
 console.log('subiekt: all passed');

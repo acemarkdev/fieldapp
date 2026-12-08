@@ -1,6 +1,8 @@
 <#
   ACE office app - Subiekt nexo agent.
-  Reads this year's sales invoices (FS, FL, KFS, KFL) and material issues (RW), the stock of
+  Reads this year's sales invoices (FS, FL, KFS, KFL) and material issues (RW) - plus the advance invoices
+  (FL that is not a closing one, and KFL) from "advanceSince" (default: 1 January of the year before "since"),
+  so a job paid in advance last year and finished this year gets its advances (the app keeps only those) - the stock of
   every product per warehouse and the open delivery lots (stock value and ageing), from the Subiekt database with a READ-ONLY SQL login and posts them
   to the office app. It changes nothing in Subiekt.
 
@@ -21,7 +23,7 @@
 param([switch]$Setup, [switch]$Preview, [switch]$Install, [switch]$Uninstall, [switch]$Explore, [switch]$ExploreCountry)
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '1.2'
+$AgentVersion = '1.3'
 $TaskName = 'ACE Subiekt agent'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigPath = Join-Path $Here 'config.json'
@@ -275,7 +277,9 @@ left join ModelDanychContainer.KursyWalutyDokumentu k on k.Id = d.Dokument_KursW
 left join ModelDanychContainer.Podmioty p on p.Id = d.PodmiotId
 left join ModelDanychContainer.Panstwa pa on pa.Id = p.Podmiot_PanstwoRejestracji_Id
 where d.Symbol in ('FS', 'FL', 'KFS', 'KFL', 'RW')
-  and coalesce(d.DataWydaniaWystawienia, d.DataWprowadzenia) >= @since
+  and (coalesce(d.DataWydaniaWystawienia, d.DataWprowadzenia) >= @since
+       or ((d.Symbol = 'KFL' or (d.Symbol = 'FL' and coalesce(d.DokumentHandlowy_SprzedazZaliczkowa, 0) <> 3))
+           and coalesce(d.DataWydaniaWystawienia, d.DataWprowadzenia) >= @advanceSince))
 order by d.Id
 '@
 
@@ -286,7 +290,9 @@ try {
   $conn = Open-Subiekt $cfg $sec
   $stock = $null; $stockErr = $null; $lots = $null; $lotsErr = $null
   try {
-    $docs = Read-Rows $conn $Query @{ '@since' = [datetime]::ParseExact($cfg.since, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+    $sinceDay = [datetime]::ParseExact($cfg.since, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $advDay = $(if ($cfg.advanceSince) { [datetime]::ParseExact($cfg.advanceSince, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } else { Get-Date -Year ($sinceDay.Year - 1) -Month 1 -Day 1 -Hour 0 -Minute 0 -Second 0 -Millisecond 0 })
+    $docs = Read-Rows $conn $Query @{ '@since' = $sinceDay; '@advanceSince' = $advDay }
     # stock is separate: if its query fails, the invoices are still sent
     try { $stock = Read-Rows $conn $StockQuery @{} } catch { $stockErr = $_.Exception.Message }
     try { $lots = Read-Rows $conn $LotsQuery @{} } catch { $lotsErr = $_.Exception.Message }
