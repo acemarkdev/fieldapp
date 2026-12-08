@@ -21,7 +21,7 @@ export const APPS: { key: AppKey; label: string; group: string; desc: string }[]
   { key: 'scaf.enquiries', label: 'Enquiries', group: 'Scaffolding', desc: 'Scaffolding enquiries and quotes (ACE numbers)' },
   { key: 'scaf.jobs', label: 'Jobs', group: 'Scaffolding', desc: 'Scaffolding jobs (ACESC numbers): erection, hire, dismantle' },
   { key: 'scaf.billing', label: 'Hire & invoicing', group: 'Scaffolding', desc: 'Rent runs and requests for invoice to the accounts team (Xero); edit = create, send, mark invoiced / paid' },
-  { key: 'hr.leave', label: 'Leave (HR)', group: 'HR', desc: 'Everyone’s leave, the employees set-up, balances and company days off; edit = set up and decide any request. Own leave and approving one’s team need no access here' },
+  { key: 'hr.leave', label: 'Leave', group: 'HR', desc: 'Shows the Leave (urlopy) tab in the office: one’s own leave and the requests one approves. All employees, the set-up and every request: admin only' },
   { key: 'scaf.stock', label: 'Stock', group: 'Scaffolding', desc: 'Yard, vans and sites: delivery / collection notes, stocktake, losses, availability forecast; edit = record movements, change the catalogue' },
 ];
 /** Apps of the Fin&Ops / warehouse side — the ones that open the /api/finops routes. */

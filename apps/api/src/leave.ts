@@ -139,7 +139,8 @@ const empOut = (r: any): Employee => ({ ...r, service_years: Number(r.service_ye
 export async function companyOff(tenantId: string): Promise<Set<string>> { return new Set((await all<any>('leave_calendar', 'day', tenantId)).map((r) => String(r.day).slice(0, 10))); }
 
 export interface Actor { id: string; name: string; isHr: boolean; hrEdit: boolean }
-/** Everything the Leave screen needs for this person and year. */
+/** Everything the Leave screen needs for this person and year. isHr (the admin): everyone; anyone else: their own leave and
+ *  the people whose requests they approve — direct reports, and for a board member the other board members. */
 export async function leaveView(tenantId: string, actor: Actor, year: number) {
   const [emps, bals, reqs, cal, users] = await Promise.all([all<any>('leave_employees', '*', tenantId), all<any>('leave_balances', '*', tenantId), all<any>('leave_requests', '*', tenantId, (q) => q.order('date_from', { ascending: false })),
     all<any>('leave_calendar', 'day,note', tenantId), all<any>('app_users', 'id,name,email,role,active', tenantId)]);

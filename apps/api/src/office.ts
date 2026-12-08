@@ -915,7 +915,9 @@ const server = createServer(async (req, res) => {
     }
     // ---- Leave (urlopy): own requests for everyone set up; the team's for managers; everything for HR ----
     if (leaveRoute) {
-      const lv = appLevel(ctx.role, 'hr.leave', appOverrides), actor = { id: ctx.id, name: ctx.name, isHr: lv !== 'off', hrEdit: lv === 'edit' };
+      // everyone sees their own leave and the requests they approve (their team; the board's for a board member); only the
+      // admin sees all employees, decides any request and changes the set-up
+      const admin = ctx.role === 'admin', actor = { id: ctx.id, name: ctx.name, isHr: admin, hrEdit: admin };
       const parts = p.split('/'), a = parts[3] ?? '', id = parts[4] ?? '', sub = parts[5] ?? '';
       try {
         if (!a && req.method === 'GET') { const y = Number(url.searchParams.get('year')) || new Date().getFullYear(); send(res, 200, await leaveView(ctx.tenant_id, actor, y)); return; }
