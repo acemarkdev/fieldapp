@@ -106,4 +106,5 @@
 // 0.80.0 — Jobs: a search box finds a job by address, postcode, name or code (also offline), and the job's address opens in
 //   Apple Maps / Google Maps. The app tells the office when it is opened signed in, with its version (Urlopy ▸ Employees).
 //   Over the air on 0.79.0; needs office 1.111.0 and migration 0131 for the second part.
-export const APP_VERSION = '0.80.0';
+// 0.80.1 — Urlopy shows 2027 until the year starts (the app is used from January 2027). Over the air on 0.79.0.
+export const APP_VERSION = '0.80.1';

@@ -1,11 +1,15 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.111.0';
+export const APP_VERSION = '1.111.1';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.111.1', date: '2026-12-09', changes: [
+    'Urlopy starts in 2027: the year at the top begins with 2027 and opens on it until the year starts, so Employees asks for the 2027 allowance and the days carried over from 2026 (FitAWindow 0.80.1 shows 2027 too).',
+    'Urlopy ▸ Company days off follows the year chosen at the top: only that year’s days are listed, and a new day must be in that year.',
+  ] },
   { version: '1.111.0', date: '2026-12-09', changes: [
     'Urlopy ▸ Employees: a PHONE APP column shows, for each person, when they last opened the FitAWindow phone app signed in, the app version (amber when older than the newest in use) and the phone (iPhone / Android), with 🔔 when they get notifications. “not yet” = never opened it signed in. Hover for details. Needs migration 0131; the version shows from phone app 0.80.0 (over the air), older phones show only that notifications are set up.',
     'FitAWindow 0.80.0 (over the air): Jobs has a search box that finds a job by address, postcode, name or code (also offline), and each job shows its address — tap it to open Apple Maps on an iPhone or Google Maps on Android.',
