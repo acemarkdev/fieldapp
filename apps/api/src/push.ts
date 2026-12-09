@@ -37,3 +37,27 @@ export async function sendPush(tenantId: string, userIds: (string | null | undef
     return sent;
   } catch (e: any) { console.error('[push]', e?.message ?? e); return 0; }
 }
+
+// ---- phone app use (migration 0131): last opened, app version, phone ----
+export interface AppSeen { seen_at: string; first_seen: string; app_version: string | null; platform: string | null; os_version: string | null; push: boolean }
+const short = (v: unknown, n: number) => clean(v).slice(0, n) || null;
+/** The phone says it is open and signed in. Best effort: a database without migration 0131 just skips it. */
+export async function noteSeen(tenantId: string, userId: string, b: any): Promise<void> {
+  const row = { user_id: userId, tenant_id: tenantId, seen_at: new Date().toISOString(), app_version: short(b?.version, 20), platform: short(b?.platform, 20), os_version: short(b?.os, 30) };
+  const { error } = await db().from('app_seen').upsert(row, { onConflict: 'user_id' });
+  if (error && !/app_seen/.test(error.message)) throw error;
+}
+/** Per user: the last phone app use, and whether that person's phone gets notifications (a push token is registered).
+ *  Before migration 0131, or for a phone older than this version, a registered push token still shows the phone app is used. */
+export async function appSeenByUser(tenantId: string): Promise<Map<string, AppSeen>> {
+  const out = new Map<string, AppSeen>();
+  const [seen, toks] = await Promise.all([
+    db().from('app_seen').select('user_id,seen_at,first_seen,app_version,platform,os_version').eq('tenant_id', tenantId),
+    db().from('push_tokens').select('user_id,platform,updated_at').eq('tenant_id', tenantId),
+  ]);
+  const pushed = new Map<string, { platform: string | null; updated_at: string }>();
+  for (const t of (toks.error ? [] : toks.data ?? []) as any[]) { const p = pushed.get(t.user_id); if (!p || t.updated_at > p.updated_at) pushed.set(t.user_id, t); }
+  for (const r of (seen.error ? [] : seen.data ?? []) as any[]) out.set(r.user_id, { seen_at: r.seen_at, first_seen: r.first_seen, app_version: r.app_version, platform: r.platform, os_version: r.os_version, push: pushed.has(r.user_id) });
+  for (const [uid, t] of pushed) if (!out.has(uid)) out.set(uid, { seen_at: t.updated_at, first_seen: t.updated_at, app_version: null, platform: t.platform, os_version: null, push: true });
+  return out;
+}

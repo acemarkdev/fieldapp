@@ -3,6 +3,7 @@ import { poShortName, poLocationLine, styleKey } from './itemName';
 import { searchByFlat, groupByJobFlat, customersIn } from './scheduleSearch';
 import { fitterTap, afterSnagRaised } from './fitterStatus';
 import type { SchedRow } from './scheduleGrouping';
+import { jobMatches, jobAddress } from './jobSearch';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, got?: unknown) => { if (!cond) { fail++; console.error('✗ ' + name, got ?? ''); } };
@@ -49,6 +50,17 @@ ok('Delayed clears the install date', (() => { const r = fitterTap('delayed', 'i
 ok('tapping Delayed again undoes it', fitterTap('delayed', 'delayed', false, '2026-10-06').undo === true);
 ok('snag raised → Installed + snag today', JSON.stringify(afterSnagRaised(null, '2026-10-06')) === JSON.stringify({ install_status: 'installed_snag', actual_install_date: '2026-10-06' }));
 ok('snag raised keeps an earlier install date', afterSnagRaised('2026-10-01', '2026-10-06').actual_install_date === '2026-10-01');
+
+const LJ = { client_code: 'PCC', job_code: 'B01', name: 'Laburnum Road', site_address: '73-103A Laburnum Road, Waterlooville', postcode: 'PO7 7EW' };
+ok('job search: address words + postcode part', jobMatches(LJ, 'laburnum po7'));
+ok('job search: postcode without the space', jobMatches(LJ, 'po77ew'));
+ok('job search: code', jobMatches(LJ, 'pcc.b01'));
+ok('job search: empty finds all', jobMatches(LJ, '  '));
+ok('job search: a word that is not there', !jobMatches(LJ, 'laburnum portsmouth'));
+ok('job search: Polish letters ignored', jobMatches({ ...LJ, site_address: 'ul. Łódzka 5, Kraków' }, 'lodzka krakow'));
+ok('job address: postcode added', jobAddress(LJ) === '73-103A Laburnum Road, Waterlooville, PO7 7EW', jobAddress(LJ));
+ok('job address: postcode not twice', jobAddress({ ...LJ, site_address: 'Laburnum Road, PO7 7EW' }) === 'Laburnum Road, PO7 7EW');
+ok('job address: none', jobAddress({ ...LJ, site_address: null, postcode: null }) === '');
 
 if (fail) { console.error(`\n${fail} FAIL`); process.exit(1); }
 console.log('All field-logic tests passed.');

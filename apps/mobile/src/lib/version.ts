@@ -103,4 +103,7 @@
 //   a tapped leave notification opens it. Over the air on 0.79.0.
 // 0.79.2 — Urlopy: the number on the tab (and on the top-bar button) follows the screen — it drops right after approving or
 //   rejecting, and on swipe down; it no longer waits for the app to be reopened. Over the air on 0.79.0.
-export const APP_VERSION = '0.79.2';
+// 0.80.0 — Jobs: a search box finds a job by address, postcode, name or code (also offline), and the job's address opens in
+//   Apple Maps / Google Maps. The app tells the office when it is opened signed in, with its version (Urlopy ▸ Employees).
+//   Over the air on 0.79.0; needs office 1.111.0 and migration 0131 for the second part.
+export const APP_VERSION = '0.80.0';

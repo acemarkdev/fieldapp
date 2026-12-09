@@ -13,7 +13,7 @@
 //   • A request goes to the employee's manager; a board member's to any board member, himself included.
 import { db } from './supabase';
 import { plHolidays } from './prodReporting';
-import { sendPush } from './push';
+import { sendPush, appSeenByUser } from './push';
 
 export type Result<T = {}> = ({ ok: true } & T) | { ok: false; status: number; error: string };
 const fail = (status: number, error: string): Result<any> => ({ ok: false, status, error });
@@ -167,6 +167,7 @@ export async function hrMayManage(tenantId: string, a: Actor, userId: string, co
 export async function leaveView(tenantId: string, actor: Actor, year: number) {
   const [emps, bals, reqs, cal, users] = await Promise.all([all<any>('leave_employees', '*', tenantId), all<any>('leave_balances', '*', tenantId), all<any>('leave_requests', '*', tenantId, (q) => q.order('date_from', { ascending: false })),
     all<any>('leave_calendar', 'day,note', tenantId), all<any>('app_users', 'id,name,email,role,active', tenantId)]);
+  const seen = actor.isHr ? await appSeenByUser(tenantId).catch(() => new Map()) : new Map();
   const off = new Set(cal.map((c) => String(c.day).slice(0, 10))), name = new Map(users.map((u) => [u.id, u.name || u.email]));
   const E = emps.map(empOut).map((e) => ({ ...e, name: name.get(e.user_id) ?? '?' })), byUser = new Map(E.map((e) => [e.user_id, e]));
   const balOf = (uid: string, y: number) => bals.find((b) => b.user_id === uid && b.year === y) ?? null;
@@ -183,7 +184,7 @@ export async function leaveView(tenantId: string, actor: Actor, year: number) {
     toApprove: R.filter((r) => r.status === 'submitted' && canDecide(r, actor.id, meBoard, hr(r.user_id)) && (hr(r.user_id) || r.user_id !== actor.id || meBoard)),
     team: team.map(stats), teamRequests: R.filter((r) => team.some((e) => e.user_id === r.user_id)),
     isHr: actor.isHr, hrEdit: actor.hrEdit, hrScope: actor.hrScope ?? (actor.isHr ? 'all' : null), isManager: team.length > 0,
-    employees: actor.isHr ? E.filter((e) => hr(e.user_id)).map((e) => ({ ...e, balances: bals.filter((b) => b.user_id === e.user_id).map((b) => ({ year: b.year, carryover: Number(b.carryover), used_before: Number(b.used_before) })) })) : [],
+    employees: actor.isHr ? E.filter((e) => hr(e.user_id)).map((e) => ({ ...e, app: seen.get(e.user_id) ?? null, balances: bals.filter((b) => b.user_id === e.user_id).map((b) => ({ year: b.year, carryover: Number(b.carryover), used_before: Number(b.used_before) })) })) : [],
     users: actor.isHr ? users.filter((u) => u.active !== false).map((u) => ({ id: u.id, name: u.name || u.email, role: u.role })) : [],
   };
 }

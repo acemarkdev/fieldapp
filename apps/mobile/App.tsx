@@ -28,6 +28,7 @@ import { officeUrl } from './src/lib/crewLogic';
 import CrewScreen from './src/screens/CrewScreen';
 import { APP_VERSION } from './src/lib/version';
 import { setupPush, registerPush, unregisterPush } from './src/lib/push';
+import { noteSeen, watchSeen } from './src/lib/seen';
 import type { Pending } from './src/lib/offline';
 import { can, isFitter } from './src/lib/permissions';
 
@@ -90,11 +91,14 @@ export default function App() {
       }
       if (cancelled) return;
       setRole(row?.role ?? null);
+      if (!demo) noteSeen(true);   // the office sees this person uses the phone app (Urlopy ▸ Employees)
       if (row?.role && !demo) registerPush();   // this phone gets the user's notifications (leave …)
       setTeamId(row?.team_id ?? null);
     })();
     return () => { cancelled = true; };
   }, [session]);
+
+  useEffect(() => (session && !demo ? watchSeen() : undefined), [session, demo]);
 
   function resetNav() { setJob(null); setItemId(null); setCreating(false); setEditingPending(null); setEditingItem(null); setViewingPlan(false); setMapping(false); setImporting(false); setMappingPicker(false); setCreatingJob(false); setBrowsingJobs(false); }
   function enterDemo(email: string) { resetDemoDb(); setDemoMode(true); resetNav(); setRole('office'); setTeamId('demo-team-a'); setDemo(true); setDemoEmail(email); recordLead(email, 'demo_started'); }

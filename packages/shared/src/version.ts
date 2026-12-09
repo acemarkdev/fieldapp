@@ -1,11 +1,15 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.110.0';
+export const APP_VERSION = '1.111.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.111.0', date: '2026-12-09', changes: [
+    'Urlopy ▸ Employees: a PHONE APP column shows, for each person, when they last opened the FitAWindow phone app signed in, the app version (amber when older than the newest in use) and the phone (iPhone / Android), with 🔔 when they get notifications. “not yet” = never opened it signed in. Hover for details. Needs migration 0131; the version shows from phone app 0.80.0 (over the air), older phones show only that notifications are set up.',
+    'FitAWindow 0.80.0 (over the air): Jobs has a search box that finds a job by address, postcode, name or code (also offline), and each job shows its address — tap it to open Apple Maps on an iPhone or Google Maps on Android.',
+  ] },
   { version: '1.110.0', date: '2026-12-08', changes: [
     'Subiekt: advance invoices from the year before (e.g. 2025 prepayments of a job finished in 2026, like Z.332) now reach the Sales tab and the job’s sales. The agent 1.3 sends last year’s advances; the app keeps one only when its job also has a document from this year, so jobs wholly in the earlier year do not change. Needs the new agent script on the Subiekt computer.',
   ] },
