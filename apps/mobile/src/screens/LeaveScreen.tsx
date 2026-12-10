@@ -129,6 +129,8 @@ function ToApprove({ d, onYes, onNo }: any) {
 function RequestForm({ d, off, sick, onClose, onDone }: any) {
   const kb = useKeyboardPad();
   const now = new Date(), types = d.types.filter((t: any) => t.key !== 'other' && t.key !== 'sick' && (t.key !== 'child_care' || d.me?.employee?.children_u14));
+  const [more, setMore] = useState(false);   // the three common types first; the rest behind “Inne rodzaje”, so the form fits on one screen
+  const MAIN = ['annual', 'on_demand', 'unpaid'], shownTypes = types.filter((t: any) => more || MAIN.includes(t.key));
   const [type, setType] = useState(sick ? 'sick' : 'annual'), [ev, setEv] = useState(''), [range, setRange] = useState<{ a: string | null; b: string | null }>({ a: null, b: null });
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 }), [comment, setComment] = useState(''), [msg, setMsg] = useState(''), [sending, setSending] = useState(false);
   const a = range.a, b = range.b ?? range.a, n = a && b ? workDays(a, b, off) : 0;
@@ -146,7 +148,8 @@ function RequestForm({ d, off, sick, onClose, onDone }: any) {
         <ScrollView style={s.sheet} contentContainerStyle={{ paddingBottom: 30 + kb }} keyboardShouldPersistTaps="handled">
           <Text style={s.h}>{sick ? 'Zgłoś L4' : 'Wniosek urlopowy'}</Text>
           {!sick && <><Text style={[s.small, { marginTop: 10 }]}>RODZAJ</Text>
-            <View style={{ gap: 6, marginTop: 6 }}>{types.map((t: any) => <TouchableOpacity key={t.key} style={[s.opt, type === t.key && s.optOn]} onPress={() => setType(t.key)}><Text style={[s.optT, type === t.key && s.optTOn]}>{t.label}{t.limit ? ` · ${t.limit} dni w roku` : ''}</Text></TouchableOpacity>)}</View>
+            <View style={{ gap: 6, marginTop: 6 }}>{shownTypes.map((t: any) => <TouchableOpacity key={t.key} style={[s.opt, type === t.key && s.optOn]} onPress={() => setType(t.key)}><Text style={[s.optT, type === t.key && s.optTOn]}>{t.label}{t.limit ? ` · ${t.limit} dni w roku` : ''}</Text></TouchableOpacity>)}
+              {types.length > shownTypes.length || more ? <TouchableOpacity onPress={() => { if (more && !MAIN.includes(type)) setType('annual'); setMore(!more); }} hitSlop={{ top: 6, bottom: 6 }}><Text style={s.moreT}>{more ? 'Mniej rodzajów ▴' : 'Inne rodzaje (' + (types.length - shownTypes.length) + ') ▾'}</Text></TouchableOpacity> : null}</View>
             {type === 'occasional' && <><Text style={[s.small, { marginTop: 10 }]}>POWÓD</Text><View style={{ gap: 6, marginTop: 6 }}>{d.events.map((e: any) => <TouchableOpacity key={e.key} style={[s.opt, ev === e.key && s.optOn]} onPress={() => setEv(e.key)}><Text style={[s.optT, ev === e.key && s.optTOn]}>{e.label} · {daysPL(e.days)}</Text></TouchableOpacity>)}</View></>}</>}
           <Text style={[s.small, { marginTop: 12 }]}>DNI — dotknij pierwszy i ostatni dzień (jeden dzień: dotknij raz)</Text>
           <View style={s.calHead}><TouchableOpacity onPress={() => move(-1)}><Text style={s.calNav}>‹</Text></TouchableOpacity><Text style={s.task}>{MONTHS_PL[ym.m - 1]} {ym.y}</Text><TouchableOpacity onPress={() => move(1)}><Text style={s.calNav}>›</Text></TouchableOpacity></View>
@@ -192,6 +195,7 @@ function RejectBox({ r, onClose, onSend }: any) {
 }
 
 const s = StyleSheet.create({
+  moreT: { color: C.magenta, fontWeight: '700', fontSize: 14, paddingVertical: 4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   seg: { flexDirection: 'row', backgroundColor: C.soft, borderRadius: 10, padding: 3, gap: 3, marginHorizontal: 14, marginTop: 10 },
   segB: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' }, segOn: { backgroundColor: C.white },

@@ -292,3 +292,20 @@ export async function setCompanyDay(tenantId: string, b: any): Promise<Result> {
   const { error } = await db().from('leave_calendar').upsert({ tenant_id: tenantId, day, note: clean(b?.note).slice(0, 120) || null }, { onConflict: 'tenant_id,day' });
   if (error) throw error; return { ok: true };
 }
+
+/** HR ▸ Employees: a short message to the phones of the chosen employees (all of them when none are chosen) — only people
+ *  on the leave list this HR person manages. Says how many phones got it and who has no notifications on the phone. */
+export const NOTE_MAX = 300;
+export async function notifyEmployees(tenantId: string, a: Actor, b: any): Promise<Result<{ people: number; phones: number; without: string[] }>> {
+  const text = clean(b?.text), title = clean(b?.title) || 'Wiadomość z biura';
+  if (!text) return fail(400, 'Write the message.');
+  if (text.length > NOTE_MAX) return fail(400, 'The message is too long (300 characters at most).');
+  const [emps, users, toks] = await Promise.all([all<any>('leave_employees', 'user_id,company,active', tenantId), all<any>('app_users', 'id,name,email', tenantId),
+    db().from('push_tokens').select('user_id').eq('tenant_id', tenantId)]);
+  const want = Array.isArray(b?.user_ids) ? new Set((b.user_ids as unknown[]).map(String)) : null;
+  const to = emps.filter((e) => e.active !== false && hrOver(a, e) && (!want || !want.size || want.has(e.user_id))).map((e) => e.user_id as string);
+  if (!to.length) return fail(400, 'Choose the people.');
+  const withPhone = new Set(((toks as any).data ?? []).map((t: any) => t.user_id)), name = new Map(users.map((u) => [u.id, u.name || u.email]));
+  const phones = await sendPush(tenantId, to, { title: title.slice(0, 60), body: text, data: { screen: 'message' } });
+  return { ok: true, people: to.length, phones, without: to.filter((u) => !withPhone.has(u)).map((u) => String(name.get(u) ?? '?')) };
+}

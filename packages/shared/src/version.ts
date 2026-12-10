@@ -1,11 +1,15 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.111.1';
+export const APP_VERSION = '1.112.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.112.0', date: '2026-12-10', changes: [
+    'Urlopy ▸ Employees: ✉ Message — a short message (up to 300 characters) that pops up as a notification on the phones of the ticked employees, or of everyone in the list when nobody is ticked (the WEM / Acemark chip narrows it). Before sending it says who has no notifications on the phone; after sending, how many phones got it. Company HR reaches only their own company. Each message is in the audit log.',
+    'FitAWindow 0.81.0 (over the air): the leave request shows Wypoczynkowy, Na żądanie and Bezpłatny; the other types are under “Inne rodzaje”, so the form fits on one screen.',
+  ] },
   { version: '1.111.1', date: '2026-12-09', changes: [
     'Urlopy starts in 2027: the year at the top begins with 2027 and opens on it until the year starts, so Employees asks for the 2027 allowance and the days carried over from 2026 (FitAWindow 0.80.1 shows 2027 too).',
     'Urlopy ▸ Company days off follows the year chosen at the top: only that year’s days are listed, and a new day must be in that year.',
