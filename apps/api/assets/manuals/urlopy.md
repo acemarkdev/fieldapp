@@ -15,7 +15,7 @@ Nie masz aplikacji? Zeskanuj kod aparatem telefonu i zainstaluj **FitAWindow** z
 4. Jeśli widzisz napis „Nie masz jeszcze ustawionego urlopu”, poproś kadry o wpisanie Cię do systemu.
 
 ![Zakładka Urlopy: saldo, przyciski i moje wnioski](lv1.png)
-![Wniosek: wybór rodzaju urlopu](lv2.png)
+![Wniosek: rodzaj urlopu (pozostałe pod „Inne rodzaje”)](lv2.png)
 ![Wniosek: dni w kalendarzu i wysyłka](lv3.png)
 
 ## 2. Ile mam dni
@@ -34,7 +34,7 @@ Wymiar urlopu: **20 dni**, a po 10 latach pracy (wliczając szkołę) **26 dni**
 ## 3. Wniosek urlopowy krok po kroku
 
 1. Dotknij **Złóż wniosek**.
-2. Wybierz **rodzaj urlopu** (tabela niżej). Przy urlopie okolicznościowym wybierz też **powód** — np. ślub, narodziny dziecka.
+2. Wybierz **rodzaj urlopu** (tabela niżej); rzadsze są pod **Inne rodzaje**. Przy okolicznościowym wybierz też **powód**.
 3. W kalendarzu **dotknij pierwszy i ostatni dzień** urlopu. Jeden dzień — dotknij go raz. Strzałkami ‹ › zmieniasz miesiąc.
 4. Pod kalendarzem widzisz, ile to **dni roboczych**. Dni na czerwono (weekendy, święta, dni wolne w firmie) się nie liczą.
 5. Możesz dopisać **komentarz** dla przełożonego.
