@@ -9105,7 +9105,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     if(!p.teams.length){ msg.textContent='Tick at least one team.'; return; }
     msg.textContent='Calculating…'; IP.plan=null; IP.applied=false;
     try{
-      var r=await api('/api/job/'+encodeURIComponent(curCode())+'/install-plan',{method:'POST',body:JSON.stringify({ids:IP.ids,params:p})}); var d=await r.json();
+      var r=await api('/api/job/'+encodeURIComponent(current)+'/install-plan',{method:'POST',body:JSON.stringify({ids:IP.ids,params:p})}); var d=await r.json();
       if(!r.ok||!d.ok){ msg.textContent=d.error||'Could not calculate'; out.innerHTML=''; return; }
       msg.textContent=''; IP.plan=d; IP.params=p; ipRender();
     }catch(e){ msg.textContent='Could not calculate'; }
@@ -9138,7 +9138,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     if(!confirm('Set the team and planned install date on '+s.items+' item'+(s.items===1?'':'s')+'?'+(IP.plan.replanned?String.fromCharCode(13,10)+IP.plan.replanned+' of them already have a team or date and will be changed.':'')))return;
     var b=document.getElementById('ip_apply'); b.disabled=true; b.textContent='Applying…';
     try{
-      var r=await api('/api/job/'+encodeURIComponent(curCode())+'/install-plan',{method:'POST',body:JSON.stringify({ids:IP.ids,params:IP.params,apply:true})}); var d=await r.json();
+      var r=await api('/api/job/'+encodeURIComponent(current)+'/install-plan',{method:'POST',body:JSON.stringify({ids:IP.ids,params:IP.params,apply:true})}); var d=await r.json();
       if(!r.ok||!d.ok){ b.disabled=false; b.textContent='Apply'; tShow(d.error||'Could not apply the plan'); return; }
       IP.applied=true; ipRender();
       var m=d.updated+' item'+(d.updated===1?'':'s')+' updated'+(d.mondayUpdated?' · '+d.mondayUpdated+' on Monday':'')+(d.notOnMonday?' · '+d.notOnMonday+' not on Monday yet (they get the date when first synced)':'');
@@ -9152,7 +9152,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     var code=curCode(); if(current==='ALL'||!code){ tShow('Open one job first'); return; }
     var b=document.getElementById(btnId||'ip_pdf'), was=b?b.textContent:''; if(b){ b.disabled=true; b.textContent='Building…'; }
     try{
-      var r=await fetch('/api/job/'+encodeURIComponent(code)+'/install-calendar.pdf',{headers:{Authorization:'Bearer '+token}});
+      var r=await fetch('/api/job/'+encodeURIComponent(current)+'/install-calendar.pdf',{headers:{Authorization:'Bearer '+token}});
       if(!r.ok){ var e={}; try{ e=await r.json(); }catch(_){ } tShow(e.error||'Calendar failed'); return; }
       if(fSaveBlob(await r.blob(),code+'-install-calendar.pdf'))tShow('Install calendar downloaded');
     }catch(err){ tShow('Calendar failed'); }

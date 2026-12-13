@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.112.0';
+export const APP_VERSION = '1.112.1';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.112.1', date: '2026-12-13', changes: [
+    'Fix: Items ▸ Calendar PDF (and the install plan) said “Job not found” on a job whose client.job code is shared with another job, or whose job code has a dot in it. They now find the job by its own id, like the rest of the app.',
+  ] },
   { version: '1.112.0', date: '2026-12-10', changes: [
     'Urlopy ▸ Employees: ✉ Message — a short message (up to 300 characters) that pops up as a notification on the phones of the ticked employees, or of everyone in the list when nobody is ticked (the WEM / Acemark chip narrows it). Before sending it says who has no notifications on the phone; after sending, how many phones got it. Company HR reaches only their own company. Each message is in the audit log.',
     'FitAWindow 0.81.0 (over the air): the leave request shows Wypoczynkowy, Na żądanie and Bezpłatny; the other types are under “Inne rodzaje”, so the form fits on one screen.',

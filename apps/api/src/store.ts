@@ -19,8 +19,8 @@ const JOB_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export async function getJobByRef(ref: string): Promise<Job> {
   const r = String(ref ?? '').trim();
   if (JOB_UUID_RE.test(r)) return getJob(r);
-  const [c, j] = r.split('.');
-  return getJobByCode(c, j);
+  const i = r.indexOf('.');   // the job code itself may contain a dot (e.g. ACE.Z.332)
+  return getJobByCode(i < 0 ? r : r.slice(0, i), i < 0 ? '' : r.slice(i + 1));
 }
 
 // The optional programme date fields (six start/end pairs) shared by create + update.
