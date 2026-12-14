@@ -1,7 +1,7 @@
 // Pure day-bucketing for the fitter agenda — no React/RN imports, so it's unit-testable.
 export interface SchedRow {
   id: string; full_code: string | null; room_code: string | null; item_code: string | null;
-  flat: string | null; block: string | null; item_type: string | null; kind: string | null;
+  flat: string | null; block: string | null; item_type: string | null; kind: string | null; floor?: string | null;
   install_status: string | null; planned_install_date: string | null; job_id: string;
   jobs?: { client_code: string | null; job_code: string | null; name: string | null } | null;
 }

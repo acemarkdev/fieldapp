@@ -33,3 +33,26 @@ export function styleKey(designCode: string | null | undefined, known: Record<st
   const stripped = raw.replace(/^style\s*/i, '').trim();
   return stripped && known[stripped] != null ? stripped : null;
 }
+
+// ---- item cards on the phone (job items list, fitter schedule): flat and room first, the full code small ----
+export interface CardItem extends NamedItem { full_code?: string | null; item_type?: string | null }
+const floorText = (f: unknown) => { const v = clean(f); const m = /^f(?:l(?:oor)?)?\s*(\d+)$/i.exec(v); return v ? 'Floor ' + (m ? m[1] : v) : ''; };
+
+/** "Flat 34 · Bedroom · W02"; no flat: "Communal · Hallway · W01"; neither flat nor room: the full code. */
+export function cardTitle(it: CardItem): string {
+  const flat = clean(it.flat), rn = room(it.room_code), ic = clean(it.item_code);
+  if (!flat && !rn) return clean(it.full_code) || ic || '—';
+  return [flat ? 'Flat ' + flat : 'Communal', rn, ic].filter(Boolean).join(' · ');
+}
+/** The small line under it: "B1 · Floor 3 · Window · PCC.B01-B1-…" (the code left out when it is already the title). */
+export function cardSub(it: CardItem): string {
+  const title = cardTitle(it), code = clean(it.full_code);
+  return [clean(it.block), floorText(it.floor), clean(it.item_type), code && code !== title ? code : ''].filter(Boolean).join(' · ');
+}
+/** Flat by flat (12 before 101, 26A after 26), then room, then item number. */
+export function byFlatRoom(a: CardItem, b: CardItem): number {
+  const k = (x: CardItem) => [clean(x.flat) || '￿', room(x.room_code), clean(x.item_code), clean(x.full_code)];
+  const A = k(a), B = k(b);
+  for (let i = 0; i < A.length; i++) { const c = A[i].localeCompare(B[i], undefined, { numeric: true, sensitivity: 'base' }); if (c) return c; }
+  return 0;
+}

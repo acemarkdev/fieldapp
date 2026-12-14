@@ -5,11 +5,13 @@ import { C, INSTALL_LABEL, STAGE_LABEL } from '../lib/theme';
 import { getPending, flushAll, cacheGet, cacheSet, type Pending } from '../lib/offline';
 import { can, isFitter } from '../lib/permissions';
 import type { Job } from './JobsScreen';
+import { cardTitle, cardSub, byFlatRoom } from '../lib/itemName';
 
 interface Item {
   id: string; full_code: string | null; room_code: string | null; item_code: string | null;
   stage: string; install_status: string | null; kind: string | null; monday_item_id: string | null;
   team_id: string | null;
+  flat?: string | null; block?: string | null; floor?: string | null; item_type?: string | null;
 }
 
 export default function ItemsScreen({ job, role, teamId, onBack, onOpen, onNew, onEditPending, onPlan, onMap }: {
@@ -28,15 +30,15 @@ export default function ItemsScreen({ job, role, teamId, onBack, onOpen, onNew, 
     try {
       const { data, error } = await supabase
         .from('survey_items')
-        .select('id,full_code,room_code,item_code,stage,install_status,kind,monday_item_id,team_id')
+        .select('id,full_code,room_code,item_code,stage,install_status,kind,monday_item_id,team_id,flat,block,floor,item_type')
         .eq('job_id', job.id).order('full_code');
       if (error) throw error;
-      setItems((data as Item[]) ?? []);
+      setItems(((data as Item[]) ?? []).slice().sort(byFlatRoom));   // flat by flat, then room and item
       setOffline(false);
       cacheSet('items_' + job.id, data);
     } catch {
       const c = await cacheGet<Item[]>('items_' + job.id);
-      setItems(c ?? []);
+      setItems((c ?? []).slice().sort(byFlatRoom));
       setOffline(true);
     }
     setPending(await getPending(job.id));
@@ -112,7 +114,7 @@ export default function ItemsScreen({ job, role, teamId, onBack, onOpen, onNew, 
                   </View>
                   {pending.map((p) => (
                     <TouchableOpacity key={p.localId} style={s.pendRow} activeOpacity={0.6} onPress={() => onEditPending(p)}>
-                      <Text style={s.pendCode}>{p.full_code}</Text>
+                      <Text style={s.pendCode}>{cardTitle(p as any)}</Text>
                       <Text style={s.pendTag}>edit ›</Text>
                     </TouchableOpacity>
                   ))}
@@ -127,11 +129,11 @@ export default function ItemsScreen({ job, role, teamId, onBack, onOpen, onNew, 
             return (
               <TouchableOpacity style={[s.card, isSnag && s.cardSnag]} onPress={() => onOpen(item.id)} activeOpacity={0.7}>
                 <View style={s.cardTop}>
-                  <Text style={s.code}>{item.full_code}</Text>
+                  <Text style={[s.code, { flex: 1 }]}>{cardTitle(item)}</Text>
                   {isSnag && <Text style={s.snag}>SNAG</Text>}
                 </View>
                 <Text style={s.meta}>
-                  {(item.room_code || '—')} · {(item.item_code || '—')} · {STAGE_LABEL[item.stage] ?? item.stage}
+                  {[cardSub(item), STAGE_LABEL[item.stage] ?? item.stage].filter(Boolean).join(' · ')}
                 </Text>
                 <View style={s.tags}>
                   {item.monday_item_id
@@ -168,7 +170,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 14, marginBottom: 10 },
   cardSnag: { borderColor: '#f6c9e0' },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  code: { fontSize: 13, fontWeight: '700', color: C.ink, flexShrink: 1 },
+  code: { fontSize: 15, fontWeight: '800', color: C.ink, flexShrink: 1 },
   snag: { fontSize: 10, fontWeight: '800', color: '#fff', backgroundColor: C.magenta, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, overflow: 'hidden' },
   meta: { fontSize: 12, color: C.muted, marginTop: 5 },
   tags: { flexDirection: 'row', gap: 6, marginTop: 8 },

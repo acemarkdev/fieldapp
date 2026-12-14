@@ -5,6 +5,7 @@ import { C, INSTALL_LABEL } from '../lib/theme';
 import { cacheGet, cacheSet } from '../lib/offline';
 import { buildSections, monthGrid, isoDate, type SchedRow as Row, type SchedSection as Section } from '../lib/scheduleGrouping';
 import { searchByFlat, groupByJobFlat, customersIn } from '../lib/scheduleSearch';
+import { cardTitle, cardSub } from '../lib/itemName';
 
 function statusColor(s: string | null): string {
   if (s === 'installed_no_snag') return C.green;
@@ -29,7 +30,7 @@ export default function ScheduleScreen({ teamId, allTeams = false, onOpenItem, o
       // RLS already limits a fitter to their own team, but filter explicitly too.
       let q = supabase
         .from('survey_items')
-        .select('id,full_code,room_code,item_code,flat,block,item_type,kind,install_status,planned_install_date,job_id,team_id,jobs(client_code,job_code,name)')
+        .select('id,full_code,room_code,item_code,flat,block,floor,item_type,kind,install_status,planned_install_date,job_id,team_id,jobs(client_code,job_code,name)')
         .not('install_status', 'is', null);
       if (teamId) q = q.eq('team_id', teamId);
       const { data, error } = await q;
@@ -73,7 +74,6 @@ export default function ScheduleScreen({ teamId, allTeams = false, onOpenItem, o
   const { sections, counts } = buildSections(rows);
 
   const site = (r: Row) => r.jobs?.name || (r.jobs ? `${r.jobs.client_code}.${r.jobs.job_code}` : '');
-  const where = (r: Row) => [r.block, r.flat].filter(Boolean).join(' · ');
 
   // Group scheduled items by day for the month grid + selected-day list.
   const byDay: Record<string, Row[]> = {};
@@ -94,13 +94,11 @@ export default function ScheduleScreen({ teamId, allTeams = false, onOpenItem, o
         <View style={s.dotCol}><View style={[s.dot, { backgroundColor: statusColor(item.install_status) }]} /></View>
         <View style={{ flex: 1 }}>
           <View style={s.cardTop}>
-            <Text style={s.code} numberOfLines={1}>{item.full_code}</Text>
+            <Text style={[s.code, { flex: 1 }]} numberOfLines={1}>{cardTitle(item)}</Text>
             {isSnag && <Text style={s.snag}>SNAG</Text>}
           </View>
           <Text style={s.site} numberOfLines={1}>{site(item)}</Text>
-          <Text style={s.meta} numberOfLines={1}>
-            {[where(item), `${item.room_code || '—'} · ${item.item_code || '—'}`, item.item_type || null].filter(Boolean).join('  ·  ')}
-          </Text>
+          <Text style={s.meta} numberOfLines={2}>{cardSub(item)}</Text>
           {allTeams && !team ? <Text style={s.meta} numberOfLines={1}>Team: {teamName((item as any).team_id) ?? 'none'}</Text> : null}
           {withDate && <Text style={s.when} numberOfLines={1}>Planned: {planned(item.planned_install_date)}</Text>}
         </View>
@@ -274,7 +272,7 @@ const s = StyleSheet.create({
   dotCol: { paddingTop: 3, paddingRight: 10 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  code: { fontSize: 13, fontWeight: '700', color: C.ink, flexShrink: 1 },
+  code: { fontSize: 15, fontWeight: '800', color: C.ink, flexShrink: 1 },
   snag: { fontSize: 10, fontWeight: '800', color: '#fff', backgroundColor: C.magenta, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, overflow: 'hidden', marginLeft: 6 },
   site: { fontSize: 12.5, fontWeight: '600', color: C.purple, marginTop: 3 },
   meta: { fontSize: 12, color: C.muted, marginTop: 3 },

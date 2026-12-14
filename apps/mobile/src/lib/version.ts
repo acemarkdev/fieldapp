@@ -111,4 +111,6 @@
 //   form fits on one screen. Messages from the office (Urlopy ▸ Employees) arrive as notifications. Over the air on 0.79.0.
 // 0.82.0 — Fitter manager (a fitter with all_teams, migration 0132): the schedule shows every team, with a team filter on
 //   top and the team on each item. Over the air on 0.79.0; needs office 1.113.0.
-export const APP_VERSION = '0.82.0';
+// 0.83.0 — Item cards (job items, the fitter schedule) lead with the flat and room: “Flat 34 · Bedroom · W02”, the block,
+//   floor, type and full code small underneath; the job's items are listed flat by flat. Over the air on 0.79.0.
+export const APP_VERSION = '0.83.0';

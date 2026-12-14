@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "57354947909",
+    "project_id": "fitawindow",
+    "storage_bucket": "fitawindow.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:57354947909:android:76ccc0547992006e5dc22c",
+        "android_client_info": {
+          "package_name": "uk.co.acegroup.field"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0X4HugIpy-dk4XTvDHvr2nONNCvjRB6k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

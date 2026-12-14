@@ -1,5 +1,5 @@
 // Run: npx tsx apps/mobile/src/lib/fieldLogic.test.ts
-import { poShortName, poLocationLine, styleKey } from './itemName';
+import { poShortName, poLocationLine, styleKey, cardTitle, cardSub, byFlatRoom } from './itemName';
 import { searchByFlat, groupByJobFlat, customersIn } from './scheduleSearch';
 import { fitterTap, afterSnagRaised } from './fitterStatus';
 import type { SchedRow } from './scheduleGrouping';
@@ -61,6 +61,15 @@ ok('job search: Polish letters ignored', jobMatches({ ...LJ, site_address: 'ul. 
 ok('job address: postcode added', jobAddress(LJ) === '73-103A Laburnum Road, Waterlooville, PO7 7EW', jobAddress(LJ));
 ok('job address: postcode not twice', jobAddress({ ...LJ, site_address: 'Laburnum Road, PO7 7EW' }) === 'Laburnum Road, PO7 7EW');
 ok('job address: none', jobAddress({ ...LJ, site_address: null, postcode: null }) === '');
+
+const CI = { flat: '34', room_code: 'BD', item_code: 'W02', block: 'B1', floor: 'F3', item_type: 'Window', full_code: 'PCC.B01-B1-E2-F3-34-BD-W02' };
+ok('card title: flat, room, item', cardTitle(CI) === 'Flat 34 · Bedroom · W02', cardTitle(CI));
+ok('card sub: block, floor, type, code', cardSub(CI) === 'B1 · Floor 3 · Window · PCC.B01-B1-E2-F3-34-BD-W02', cardSub(CI));
+ok('card title: no flat = communal', cardTitle({ ...CI, flat: null, room_code: 'HW', item_code: 'W01' }) === 'Communal · Hallway · W01');
+ok('card title: nothing = full code', cardTitle({ full_code: 'X.Y-W1', item_code: 'W1' }) === 'X.Y-W1');
+ok('card sub: code not repeated', cardSub({ full_code: 'X.Y-W1', item_code: 'W1' }) === '');
+const srt = [{ flat: '101', item_code: 'W1' }, { flat: '12', room_code: 'KT', item_code: 'W1' }, { flat: null, item_code: 'W1' }, { flat: '12', room_code: 'BD', item_code: 'W2' }, { flat: '12', room_code: 'BD', item_code: 'W10' }].sort(byFlatRoom).map((x) => (x.flat ?? '-') + (x.room_code ?? '') + x.item_code).join(',');
+ok('sort: flat numeric, room, item, communal last', srt === '12BDW2,12BDW10,12KTW1,101W1,-W1', srt);
 
 if (fail) { console.error(`\n${fail} FAIL`); process.exit(1); }
 console.log('All field-logic tests passed.');
