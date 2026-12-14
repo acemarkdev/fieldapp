@@ -4312,10 +4312,14 @@ const server = createServer(async (req, res) => {
       const pco = await prodCompanyMap(ctx.tenant_id);
       const eids = new Map<string, string>(); let eidReady = true;
       { const r = await db().from('app_users').select('id,employee_id').eq('tenant_id', ctx.tenant_id); if (r.error) eidReady = false; else for (const x of r.data ?? []) if ((x as any).employee_id) eids.set((x as any).id, (x as any).employee_id); }
+      // Fitter manager (migration 0132) = role fitter + all_teams: shown as its own role in the list
+      const allT = new Set<string>(); let fmReady = true;
+      { const r = await db().from('app_users').select('id,all_teams').eq('tenant_id', ctx.tenant_id); if (r.error) fmReady = false; else for (const x of r.data ?? []) if ((x as any).all_teams) allT.add((x as any).id); }
+      const shownRole = (u: any) => (u.role === 'fitter' && allT.has(u.id) ? 'fitter_manager' : u.role);
       send(res, 200, { employeeIdReady: eidReady,
-        me: ctx.id, roles: ROLES, businessList: BUSINESSES.map((b) => ({ key: b.key, name: b.name, country: b.country })),
+        me: ctx.id, roles: fmReady ? ROLES.flatMap((r) => (r === 'fitter' ? ['fitter', 'fitter_manager'] : [r])) : ROLES, businessList: BUSINESSES.map((b) => ({ key: b.key, name: b.name, country: b.country })),
         teams: teams.map((t) => ({ id: t.id, name: t.name, active: t.active })),
-        users: users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: u.active, has_login: !!u.auth_user_id, team_id: u.team_id, client_code: u.client_code ?? '', language: langs[u.id] ?? '', businesses: userBusinesses(u.role, biz[u.id] ?? null), businessesSet: Array.isArray(biz[u.id]), prod_company: pco.get(u.id) ?? 'acemark', employee_id: eids.get(u.id) ?? '' })), prodCompanies: PROD_COMPANIES,
+        users: users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: shownRole(u), active: u.active, has_login: !!u.auth_user_id, team_id: u.team_id, client_code: u.client_code ?? '', language: langs[u.id] ?? '', businesses: userBusinesses(u.role, biz[u.id] ?? null), businessesSet: Array.isArray(biz[u.id]), prod_company: pco.get(u.id) ?? 'acemark', employee_id: eids.get(u.id) ?? '' })), prodCompanies: PROD_COMPANIES,
       });
       return;
     }
@@ -4328,11 +4332,12 @@ const server = createServer(async (req, res) => {
       const role = String(b.role ?? '').trim();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { send(res, 400, { error: 'A valid email is required.' }); return; }
       if (!name) { send(res, 400, { error: 'Name is required.' }); return; }
-      if (!ROLES.includes(role)) { send(res, 400, { error: 'Pick a valid role.' }); return; }
+      if (!ROLES.includes(role) && role !== 'fitter_manager') { send(res, 400, { error: 'Pick a valid role.' }); return; }
       const password = String(b.password ?? '').trim() || genPassword();
       if (password.length < 8) { send(res, 400, { error: 'Password must be at least 8 characters.' }); return; }
       try {
-        const r = await inviteUser(ctx.tenant_id, email, name, role, password);
+        const r = await inviteUser(ctx.tenant_id, email, name, role === 'fitter_manager' ? 'fitter' : role, password);
+        if (role === 'fitter_manager') { const x = await db().from('app_users').update({ all_teams: true }).eq('tenant_id', ctx.tenant_id).eq('email', email); if (x.error) { send(res, 400, { error: /all_teams/.test(x.error.message) ? 'Run migration 0132 first.' : x.error.message }); return; } }
         send(res, 200, { ok: true, created: r.created, email, password });
       } catch (err: any) { send(res, 500, { error: err?.message ?? String(err) }); }
       return;
@@ -4363,9 +4368,12 @@ const server = createServer(async (req, res) => {
         if (u.auth_user_id) { try { await updateAuthEmail(u.auth_user_id, email); } catch (err: any) { send(res, 400, { error: 'Login email update failed: ' + (err?.message ?? err) }); return; } }
         patch.email = email;
       }
-      if ('role' in b) { if (!ROLES.includes(String(b.role))) { send(res, 400, { error: 'Invalid role.' }); return; }
+      if ('role' in b) { if (!ROLES.includes(String(b.role)) && b.role !== 'fitter_manager') { send(res, 400, { error: 'Invalid role.' }); return; }
         if (id === ctx.id && b.role !== 'admin') { send(res, 400, { error: "You can't remove your own admin role." }); return; }
-        patch.role = b.role; }
+        patch.role = b.role === 'fitter_manager' ? 'fitter' : b.role;
+        // a fitter manager is a fitter who sees all the teams (migration 0132); any other role clears it
+        const x = await db().from('app_users').update({ all_teams: b.role === 'fitter_manager' }).eq('tenant_id', ctx.tenant_id).eq('id', id);
+        if (x.error && b.role === 'fitter_manager') { send(res, 400, { error: /all_teams/.test(x.error.message) ? 'Run migration 0132 first.' : x.error.message }); return; } }
       if ('active' in b) { if (id === ctx.id && b.active === false) { send(res, 400, { error: "You can't deactivate yourself." }); return; }
         patch.active = !!b.active; }
       if ('team_id' in b) patch.team_id = b.team_id || null; // fitter's team (for the mobile view)
@@ -11107,7 +11115,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     if(data.error){tb.innerHTML='<tr><td colspan="11" style="padding:16px;color:var(--muted)">'+esc(data.error)+'</td></tr>';return;}
     myId=data.me; var allTeams=data.teams||[];
     if(data.roles&&data.roles.length)USER_ROLES=data.roles; // single source of truth from the server (incl. invoice_manager)
-    function roleLabel(r){return r==='invoice_manager'?'invoice manager':r;}
+    function roleLabel(r){return r==='invoice_manager'?'invoice manager':r==='fitter_manager'?'fitter manager (all teams)':r;}
     var nr=document.getElementById('nuRole');
     nr.innerHTML=USER_ROLES.map(function(r){return '<option value="'+r+'"'+(r==='surveyor'?' selected':'')+'>'+roleLabel(r)+'</option>';}).join('');
     var rf=document.getElementById('usrRole'), rv=rf.value; rf.innerHTML='<option value="">All roles</option>'+USER_ROLES.map(function(r){return '<option value="'+r+'">'+roleLabel(r)+'</option>';}).join(''); rf.value=rv;

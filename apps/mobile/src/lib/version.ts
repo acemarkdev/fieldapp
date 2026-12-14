@@ -109,4 +109,6 @@
 // 0.80.1 — Urlopy shows 2027 until the year starts (the app is used from January 2027). Over the air on 0.79.0.
 // 0.81.0 — Urlopy request form: Wypoczynkowy, Na żądanie and Bezpłatny shown, the other types behind “Inne rodzaje”, so the
 //   form fits on one screen. Messages from the office (Urlopy ▸ Employees) arrive as notifications. Over the air on 0.79.0.
-export const APP_VERSION = '0.81.0';
+// 0.82.0 — Fitter manager (a fitter with all_teams, migration 0132): the schedule shows every team, with a team filter on
+//   top and the team on each item. Over the air on 0.79.0; needs office 1.113.0.
+export const APP_VERSION = '0.82.0';

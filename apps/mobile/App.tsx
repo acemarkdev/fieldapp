@@ -39,6 +39,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [role, setRole] = useState<string | null>(null);
   const [teamId, setTeamId] = useState<string | null>(null);
+  const [allTeams, setAllTeams] = useState(false);   // fitter manager: a fitter who sees every team (migration 0132)
   const [job, setJob] = useState<Job | null>(null);
   const [itemId, setItemId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -73,14 +74,16 @@ export default function App() {
 
   // Load the signed-in user's role so we can hide actions they aren't allowed to use.
   useEffect(() => {
-    if (!session) { setRole(null); setTeamId(null); return; }
+    if (!session) { setRole(null); setTeamId(null); setAllTeams(false); return; }
     let cancelled = false;
     (async () => {
       // Link this auth identity to its app_users row (by email) if it isn't already —
       // otherwise RLS hides the user's own row and the role loads as null.
       try { await supabase.rpc('link_current_user'); } catch { /* older DB without the fn */ }
-      const { data } = await supabase.from('app_users').select('role,team_id').eq('auth_user_id', session.user.id).maybeSingle();
+      let { data, error } = await supabase.from('app_users').select('role,team_id,all_teams').eq('auth_user_id', session.user.id).maybeSingle();
+      if (error) ({ data } = await supabase.from('app_users').select('role,team_id').eq('auth_user_id', session.user.id).maybeSingle());   // before migration 0132
       if (cancelled) return;
+      setAllTeams(!!(data as any)?.all_teams);
       let row = data as { role?: string; team_id?: string | null } | null;
       // Roles that may not read tables directly (logistics) get their role from the office server instead.
       if (!row?.role) {
@@ -154,7 +157,7 @@ export default function App() {
               // A fitter opened an item straight from their schedule (no job context) — Back returns to the schedule.
               ? <ItemDetailScreen key={itemId} id={itemId} role={role} onEditItem={setEditingItem} onOpenItem={(nid) => setItemId(nid)} onBack={() => setItemId(null)} onChanged={() => {}} />
               : (isFitter(role) && !browsingJobs)
-                ? <ScheduleScreen teamId={teamId} onOpenItem={(id) => setItemId(id)} onBrowseJobs={() => setBrowsingJobs(true)} />
+                ? <ScheduleScreen teamId={allTeams ? null : teamId} allTeams={allTeams} onOpenItem={(id) => setItemId(id)} onBrowseJobs={() => setBrowsingJobs(true)} />
                 : creatingJob
                   ? <NewJobScreen onCancel={() => setCreatingJob(false)} onDone={() => setCreatingJob(false)} />
                   : mappingPicker

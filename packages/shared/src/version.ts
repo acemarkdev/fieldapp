@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.112.1';
+export const APP_VERSION = '1.113.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.113.0', date: '2026-12-14', changes: [
+    'New role in Admin ▸ Users: fitter manager (all teams) — for the person who oversees the fitters. On the phone (FitAWindow 0.82.0) the schedule shows every team’s items, with a team filter on top and the team on each item; jobs and items of all teams can be opened. Otherwise the same as a fitter: set install status, raise snags, add photos — no office set-up, finance or user management. Needs migration 0132.',
+  ] },
   { version: '1.112.1', date: '2026-12-13', changes: [
     'Fix: Items ▸ Calendar PDF (and the install plan) said “Job not found” on a job whose client.job code is shared with another job, or whose job code has a dot in it. They now find the job by its own id, like the rest of the app.',
   ] },

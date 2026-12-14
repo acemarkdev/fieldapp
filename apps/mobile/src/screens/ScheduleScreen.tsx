@@ -13,10 +13,14 @@ function statusColor(s: string | null): string {
   return '#8b88a3';
 }
 
-export default function ScheduleScreen({ teamId, onOpenItem, onBrowseJobs }: {
-  teamId?: string | null; onOpenItem: (id: string) => void; onBrowseJobs: () => void;
+export default function ScheduleScreen({ teamId, allTeams = false, onOpenItem, onBrowseJobs }: {
+  teamId?: string | null; allTeams?: boolean; onOpenItem: (id: string) => void; onBrowseJobs: () => void;
 }) {
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rowsAll, setRows] = useState<(Row & { team_id?: string | null })[]>([]);
+  // fitter manager: every team, with a team filter on top (null = all teams)
+  const [teams, setTeams] = useState<{ id: string; name: string }[]>([]), [team, setTeam] = useState<string | null>(null);
+  const rows = allTeams && team ? rowsAll.filter((r) => r.team_id === team) : rowsAll;
+  const teamName = (id?: string | null) => teams.find((t) => t.id === id)?.name ?? null;
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
 
@@ -25,7 +29,7 @@ export default function ScheduleScreen({ teamId, onOpenItem, onBrowseJobs }: {
       // RLS already limits a fitter to their own team, but filter explicitly too.
       let q = supabase
         .from('survey_items')
-        .select('id,full_code,room_code,item_code,flat,block,item_type,kind,install_status,planned_install_date,job_id,jobs(client_code,job_code,name)')
+        .select('id,full_code,room_code,item_code,flat,block,item_type,kind,install_status,planned_install_date,job_id,team_id,jobs(client_code,job_code,name)')
         .not('install_status', 'is', null);
       if (teamId) q = q.eq('team_id', teamId);
       const { data, error } = await q;
@@ -33,12 +37,14 @@ export default function ScheduleScreen({ teamId, onOpenItem, onBrowseJobs }: {
       const list = (data as unknown as Row[]) ?? [];
       setRows(list); setOffline(false);
       cacheSet('schedule', list);
+      if (allTeams) { const t = await supabase.from('fitter_teams').select('id,name,active').order('name'); if (!t.error) { const tl = ((t.data ?? []) as any[]).filter((x) => x.active !== false || list.some((r: any) => r.team_id === x.id)); setTeams(tl); cacheSet('schedule_teams', tl); } }
     } catch {
       const c = await cacheGet<Row[]>('schedule');
       setRows(c ?? []); setOffline(true);
+      if (allTeams) setTeams((await cacheGet<{ id: string; name: string }[]>('schedule_teams')) ?? []);
     }
     setLoading(false);
-  }, [teamId]);
+  }, [teamId, allTeams]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -95,6 +101,7 @@ export default function ScheduleScreen({ teamId, onOpenItem, onBrowseJobs }: {
           <Text style={s.meta} numberOfLines={1}>
             {[where(item), `${item.room_code || '—'} · ${item.item_code || '—'}`, item.item_type || null].filter(Boolean).join('  ·  ')}
           </Text>
+          {allTeams && !team ? <Text style={s.meta} numberOfLines={1}>Team: {teamName((item as any).team_id) ?? 'none'}</Text> : null}
           {withDate && <Text style={s.when} numberOfLines={1}>Planned: {planned(item.planned_install_date)}</Text>}
         </View>
         {st && <Text style={[s.stTag, { color: statusColor(item.install_status), borderColor: statusColor(item.install_status) }]}>{st}</Text>}
@@ -112,12 +119,21 @@ export default function ScheduleScreen({ teamId, onOpenItem, onBrowseJobs }: {
     <View style={{ flex: 1 }}>
       <View style={s.header}>
         <View style={s.hrow}>
-          <Text style={s.htitle}>My schedule</Text>
+          <Text style={s.htitle}>{allTeams ? 'All teams' : 'My schedule'}</Text>
           <TouchableOpacity onPress={onBrowseJobs} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Text style={s.jobsBtn}>Jobs ›</Text>
           </TouchableOpacity>
         </View>
         <Text style={s.hsummary}>{counts.today} today · {counts.tomorrow} tomorrow · {counts.week} this week</Text>
+        {allTeams && teams.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ gap: 8 }}>
+            {[null, ...teams.map((t) => t.id)].map((id) => (
+              <TouchableOpacity key={id ?? 'all'} style={[s.tchip, team === id && s.tchipOn]} onPress={() => setTeam(id)} activeOpacity={0.8}>
+                <Text style={[s.tchipTxt, team === id && s.tchipTxtOn]}>{id ? teamName(id) : 'All teams'} · {id ? rowsAll.filter((r) => r.team_id === id).length : rowsAll.length}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
         <View style={s.searchBox}>
           <TextInput
             style={s.searchInput} value={flatQuery} onChangeText={(t) => { setFlatQuery(t); setFlatCustomer(null); }}
@@ -175,11 +191,11 @@ export default function ScheduleScreen({ teamId, onOpenItem, onBrowseJobs }: {
           refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.magenta} />}
           ListHeaderComponent={
             <View>
-              {!teamId && <Text style={s.banner}>You're not assigned to a team yet. Ask the office to set your team so your work appears here.</Text>}
+              {!teamId && !allTeams && <Text style={s.banner}>You're not assigned to a team yet. Ask the office to set your team so your work appears here.</Text>}
               {offline && <Text style={s.banner}>Offline — showing saved data.</Text>}
             </View>
           }
-          ListEmptyComponent={<Text style={s.empty}>{teamId ? 'Nothing scheduled for your team yet. Dates come from Monday — ask the office to pull them.' : ''}</Text>}
+          ListEmptyComponent={<Text style={s.empty}>{teamId || allTeams ? 'Nothing scheduled for '+(allTeams ? (team ? 'this team' : 'any team') : 'your team')+' yet. Dates come from Monday — ask the office to pull them.' : ''}</Text>}
           renderSectionHeader={({ section }) => (
             <View style={s.secHead}>
               <Text style={[s.secTitle, (section as Section).accent ? { color: (section as Section).accent } : null]}>{(section as Section).title}</Text>
@@ -267,6 +283,10 @@ const s = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 15, color: C.ink, paddingVertical: 9 },
   searchClear: { color: C.muted, fontSize: 16, fontWeight: '800', paddingLeft: 10 },
   searchHead: { fontSize: 14, fontWeight: '800', color: C.ink, marginBottom: 10 },
+  tchip: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  tchipOn: { backgroundColor: '#fff', borderColor: '#fff' },
+  tchipTxt: { color: '#e9e5fb', fontSize: 12.5, fontWeight: '700' },
+  tchipTxtOn: { color: C.purple },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   chip: { borderWidth: 1, borderColor: C.line, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 7, backgroundColor: '#fff' },
   chipOn: { backgroundColor: C.purple, borderColor: C.purple },
