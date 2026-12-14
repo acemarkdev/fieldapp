@@ -101,7 +101,7 @@ import { promoteItem } from './promote';
 import { renameOnMonday } from './syncItem';
 import { recogniseItemPhoto } from './recognise';
 import { Monday } from './monday';
-import { REQUIRED_MONDAY_COLUMNS, norm as normColTitle, pickPlanDateColumn as pickDateColumn, scheduleColumnValues } from './mapItem';
+import { REQUIRED_MONDAY_COLUMNS, norm as normColTitle, pickPlanDateColumn as pickDateColumn, scheduleColumnValues, plannedDateValues } from './mapItem';
 import { proposeInstallPlan, validatePlanParams, daysFromItems, UK_BANK_HOLIDAYS } from './installPlan';
 import { renderInstallCalendarPdf } from './installCalendarPdf';
 
@@ -2198,6 +2198,7 @@ const server = createServer(async (req, res) => {
       const rows = await listScheduledItems(ctx.tenant_id);
       const items = rows.map((r: any) => ({
         id: r.id, full_code: r.full_code, room_code: r.room_code, item_code: r.item_code,
+        flat: r.flat ?? null, block: r.block ?? null, floor: r.floor ?? null, item_type: r.item_type ?? null, kind: r.kind ?? null,
         install_status: r.install_status, date: r.planned_install_date,
         job: r.jobs ? `${r.jobs.client_code}.${r.jobs.job_code}` : '', jobName: r.jobs?.name ?? '',
         team: r.team_id ? (tname.get(r.team_id) ?? '') : '', team_id: r.team_id ?? '',
@@ -3663,6 +3664,33 @@ const server = createServer(async (req, res) => {
     }
 
     // Full item detail + photos (read-only drawer).
+    // Item window: change one item's planned install date and write it to its Monday row (Plan Install Date;
+    // Install status = Scheduled when the item had no status). The morning pull reads Monday, so Monday must agree.
+    if (p.startsWith('/api/item/') && p.endsWith('/planned-date') && req.method === 'POST') {
+      if (!allow('items.edit')) return;
+      const id = p.split('/')[3];
+      const it: any = await getSurveyItem(id);
+      if (it.tenant_id !== ctx.tenant_id) { send(res, 403, { error: 'forbidden' }); return; }
+      const b = await readJson(req), date = String(b.date ?? '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) { send(res, 400, { error: 'Choose the date.' }); return; }
+      const markScheduled = !it.install_status;
+      await bulkUpdateItems([id], { planned_install_date: date, ...(markScheduled ? { install_status: 'scheduled' } : {}) }, ctx.tenant_id);
+      let monday: 'updated' | 'not_on_monday' | 'failed' = 'not_on_monday', mondayNote: string | null = null;
+      const job = await getJob(it.job_id);
+      if (it.monday_item_id && job.monday_board_id) {
+        try {
+          const mon = new Monday();
+          const r = plannedDateValues(await mon.getColumns(job.monday_board_id), date, markScheduled);
+          if (r.missing.length) { monday = 'failed'; mondayNote = 'The Monday board has no ' + r.missing.join(' or ') + ' column.'; }
+          else {
+            const w = await mon.changeColumnValuesBatch(job.monday_board_id, [{ itemId: String(it.monday_item_id), values: r.values }]);
+            if (w.failed.length || w.error) { monday = 'failed'; mondayNote = w.error ? 'Monday refused it: ' + w.error : 'Monday refused it.'; } else monday = 'updated';
+          }
+        } catch (e: any) { monday = 'failed'; mondayNote = 'Could not reach Monday: ' + (e?.message ?? e); }
+      }
+      audit(ctx, 'item.planned_date', 'item', id, 'Planned install date of ' + (it.full_code ?? id) + ' set to ' + date + (monday === 'updated' ? ' (and on Monday)' : monday === 'failed' ? ' (Monday NOT updated)' : ''));
+      send(res, 200, { ok: true, date, monday, mondayNote }); return;
+    }
     if (p.startsWith('/api/item/') && p.endsWith('/detail') && req.method === 'GET') {
       const id = p.split('/')[3];
       const it: any = await getSurveyItem(id);
@@ -11404,18 +11432,25 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     }).join('');
     wrap.innerHTML=legend+'<div class="calgridwrap" style="overflow-x:auto"><div style="min-width:720px">'+head+body+'</div></div>';
   }
+  // item labels as on the phone: "Flat 34 · Bedroom · W02", then block, floor, type and the full code small
+  function itRoomName(c){ c=String(c||'').trim().toUpperCase(); var r=ROOMS.filter(function(x){ return x.code===c; })[0]; return r?r.name:c; }
+  function itTitle(it){ var f=String(it.flat||'').trim(), rn=itRoomName(it.room_code), ic=String(it.item_code||'').trim(); if(!f&&!rn)return it.full_code||ic||'\u2014'; return [f?'Flat '+f:'Communal',rn,ic].filter(Boolean).join(' \u00b7 '); }
+  function itSub(it){ var fl=String(it.floor||'').trim(), m=/^f(?:l(?:oor)?)?\\s*(\\d+)$/i.exec(fl); return [it.block||'',fl?'Floor '+(m?m[1]:fl):'',it.item_type||'',it.full_code&&it.full_code!==itTitle(it)?it.full_code:''].filter(Boolean).join(' \u00b7 '); }
+  function itSortKey(it){ return [String(it.flat||'\uffff'),itRoomName(it.room_code),String(it.item_code||''),String(it.full_code||'')]; }
+  function itCmp(a,b){ var A=itSortKey(a),B=itSortKey(b); for(var i=0;i<A.length;i++){ var c=A[i].localeCompare(B[i],undefined,{numeric:true,sensitivity:'base'}); if(c)return c; } return 0; }
   function renderCalSel(){
     var head=document.getElementById('calSelHead');
     if(!calSel){head.textContent='';document.getElementById('calSel').innerHTML='';return;}
-    var byDay=calByDay(); var list=(byDay[calSel]||[]).slice().sort(function(a,b){return (a.job+a.full_code).localeCompare(b.job+b.full_code);});
+    var byDay=calByDay(); var list=(byDay[calSel]||[]).slice().sort(function(a,b){ return String(a.job).localeCompare(String(b.job))||itCmp(a,b); });
     var d=new Date(calSel+'T00:00:00');
     var jc=calJobColors(), groups=calGroupJobs(list);
     head.textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+(list.length?('  \\u00b7  '+list.length):'')+(groups.length?'  \\u00b7  '+groups.map(function(g){return (g.job||'(no job)')+': '+calTeamsText(g.teams);}).join('  |  '):'');
     document.getElementById('calSel').innerHTML=list.length?list.map(function(it){
       var col=statusColor(it.install_status);
       return '<div class="calitem" style="border-left:4px solid '+(jc[it.job||'']||'#475569')+'" onclick="openDetail(\\''+it.id+'\\')"><span class="caldot" style="background:'+col+'"></span>'
-        +'<div class="cimain"><div class="ccode">'+esc(it.full_code||'')+'</div>'
-        +'<div class="cmeta">'+esc(it.job)+(it.jobName?(' \\u00b7 '+esc(it.jobName)):'')+' \\u00b7 '+esc(it.room_code||'—')+'/'+esc(it.item_code||'—')+(it.team?(' \\u00b7 '+esc(it.team)):'')+'</div></div>'
+        +'<div class="cimain"><div class="ccode" style="font-family:inherit;font-weight:800">'+esc(itTitle(it))+(it.kind==='snag'?' <span style="color:var(--magenta);font-size:11px">SNAG</span>':'')+'</div>'
+        +'<div class="cmeta">'+esc(it.job)+(it.jobName?(' \\u00b7 '+esc(it.jobName)):'')+(it.team?(' \\u00b7 '+esc(it.team)):'')+'</div>'
+        +'<div class="cmeta" style="font-size:11px">'+esc(itSub(it))+'</div></div>'
         +'<span class="cstat" style="color:'+col+';border-color:'+col+'">'+esc(istatLabel(it.install_status))+'</span></div>';
     }).join(''):'<div class="empty" style="padding:8px 0">Nothing scheduled this day.</div>';
   }
@@ -14003,6 +14038,18 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     return true;
   }
   function istatLabel(v){var m=ISTATUS.filter(function(s){return s[0]===(v||'')});return (m[0]||['','—'])[1];}
+  async function savePlannedDate(id){
+    var inp=document.getElementById('f_pdate'), b=document.getElementById('f_pdate_go'), m=document.getElementById('f_pdate_msg'); if(!inp||!b)return;
+    if(!inp.value){ m.textContent='Choose the date.'; return; }
+    b.disabled=true; m.textContent='Saving…';
+    try{ var r=await api('/api/item/'+id+'/planned-date',{method:'POST',body:JSON.stringify({date:inp.value})}); var x=await r.json(); if(!r.ok)throw new Error(x.error||'Could not save');
+      m.textContent=x.monday==='updated'?'Saved \u2014 Monday updated.':x.monday==='failed'?'Saved in the app, but Monday was NOT updated. '+(x.mondayNote||''):'Saved (the item is not on Monday yet).';
+      m.style.color=x.monday==='failed'?'#b42318':''; tShow(x.monday==='failed'?'Saved \u2014 Monday not updated':'Planned date saved');
+      if(_detailItem&&_detailItem.id===id)_detailItem.planned_install_date=x.date;
+      if(typeof CAL_DATA!=='undefined'&&CAL_DATA&&CAL_DATA.items){ var ci=CAL_DATA.items.filter(function(c){ return c.id===id; })[0]; if(ci){ ci.date=x.date; var cv=document.getElementById('calView'); if(cv&&cv.style.display!=='none')renderCalendar(); } else { var cv2=document.getElementById('calView'); if(cv2&&cv2.style.display!=='none')loadCalendar(); } }
+    }catch(e){ m.textContent=e.message||'Could not save'; m.style.color='#b42318'; }
+    b.disabled=false;
+  }
   async function openDetail(id){
     openModal('Loading…','<div class="empty">Loading…</div>');
     var d=await (await api('/api/item/'+id+'/detail')).json(); var it=d.item; _detailItem=it;
@@ -14017,6 +14064,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       +row('Location',[it.block,it.elevation,(it.flat?('Flat '+it.flat):''),(it.floor?('Floor '+it.floor):''),it.room_code,it.item_code].filter(function(x){return x;}).map(esc).join(' · '))
       +row('Team',esc(d.team||'—'))+row('Fitting rate',esc(d.effective_rate))
       +row('Install status',esc(istatLabel(it.install_status)))
+      +row('Planned install',esc(it.planned_install_date||''))
       +row('Install date',esc(it.actual_install_date))
       +row('Monday',d.monday_url?'<a class="mlink" target="_blank" href="'+d.monday_url+'">open ↗</a>':'not synced')
       +'</dl>';
@@ -14029,6 +14077,13 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     }
     // Editable Flat + Room (rebuild the item code) — the other code parts (Block/Elevation/Item) are
     // set in the Items table. On a synced item the Monday row is renamed to match.
+    // Planned install date: change it here and it is written to the item's Monday row too (the morning pull reads Monday)
+    if(canCap('items.edit')){
+      html+='<div class="groupt" style="padding:12px 22px 0">PLANNED INSTALL DATE</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 22px 6px">'
+        +'<input type="date" id="f_pdate" class="tinput" value="'+attr(it.planned_install_date||'')+'" style="width:170px">'
+        +'<button class="save" id="f_pdate_go" onclick="savePlannedDate(\\''+it.id+'\\')">'+(it.monday_item_id&&d.monday_url?'Save and sync to Monday':'Save')+'</button>'
+        +'<span class="sub" id="f_pdate_msg" style="margin:0">'+(it.monday_item_id&&d.monday_url?'':'Not on Monday yet \u2014 saved in the app only.')+'</span></div>';
+    }
     var codeEditable=!d.is_snag&&canCap('items.edit');
     if(codeEditable){
       html+='<div class="groupt" style="padding:12px 22px 0">LOCATION</div><div class="fgrid" style="padding:6px 22px 6px">'

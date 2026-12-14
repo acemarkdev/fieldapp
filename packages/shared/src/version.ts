@@ -1,11 +1,15 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.113.0';
+export const APP_VERSION = '1.114.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.114.0', date: '2026-12-14', changes: [
+    'Calendar ▸ the chosen day’s items read like on the phone: “Flat 34 · Bedroom · W02” in bold, the job and team under it, and the block, floor, type and full code small; sorted by job, then flat, room and item. Snags are marked.',
+    'Item window: PLANNED INSTALL DATE — change the date and press “Save and sync to Monday”: the app and the item’s Monday row (Plan Install Date; Install status Scheduled when it had none) are updated together, so the morning pull keeps it. It says if Monday could not be updated. An item not on Monday yet is saved in the app only. The calendar moves the item at once.',
+  ] },
   { version: '1.113.0', date: '2026-12-14', changes: [
     'New role in Admin ▸ Users: fitter manager (all teams) — for the person who oversees the fitters. On the phone (FitAWindow 0.82.0) the schedule shows every team’s items, with a team filter on top and the team on each item; jobs and items of all teams can be opened. Otherwise the same as a fitter: set install status, raise snags, add photos — no office set-up, finance or user management. Needs migration 0132.',
   ] },

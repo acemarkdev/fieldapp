@@ -2,7 +2,7 @@
 // Fixture columns mirror the real ACE board; we assert the built column values
 // exactly match what we verified live on the test board — no token required.
 import assert from 'node:assert';
-import { buildColumnValues } from './mapItem';
+import { buildColumnValues, plannedDateValues } from './mapItem';
 import { sampleSurveyItem } from './sampleItem';
 import type { MondayColumn } from './monday';
 
@@ -60,5 +60,22 @@ assert.strictEqual(out['glazing'], undefined);
 assert.strictEqual(out['lookup_mm495tn2'], undefined);
 assert.strictEqual(out['lookup_mm49jq7q'], undefined);
 console.log('  ✓ mirror "Install Status" columns correctly ignored');
+
+{ // item window: changing one planned date writes the date (and Scheduled when new) — never the Fitters column
+  const pc: MondayColumn[] = [
+    { id: 'drop_f', title: 'Fitters', type: 'dropdown', settings: { labels: [{ id: 1, name: 'Team A' }] } } as any,
+    { id: 'date_p', title: 'Plan Install Date', type: 'date', settings: {} },
+    { id: 'st_i', title: 'Install Status', type: 'status', settings: { labels: { '1': 'Scheduled' } } } as any,
+  ];
+  const a = plannedDateValues(pc, '2027-01-12', true);
+  assert.deepStrictEqual(a.values['date_p'], { date: '2027-01-12' });
+  assert.strictEqual(a.values['drop_f'], undefined);
+  assert.ok(a.values['st_i']);
+  assert.deepStrictEqual(a.missing, []);
+  const b = plannedDateValues(pc, '2027-01-12', false);
+  assert.strictEqual(b.values['st_i'], undefined);
+  assert.deepStrictEqual(plannedDateValues([pc[0]], '2027-01-12', false).missing, ['Plan Install Date']);
+  console.log('  ✓ planned date from the item window: date only, Fitters untouched');
+}
 
 console.log(`\nAll ${n} mapping assertions passed — output matches the live board.`);

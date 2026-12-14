@@ -189,3 +189,12 @@ export function scheduleColumnValues(
   }
   return { values, missing };
 }
+
+/** Monday values for changing ONE item's planned install date (the item window): the plan-date column, and
+ *  Install status = Scheduled when the item had no status yet. The Fitters column is left as it is. */
+export function plannedDateValues(cols: MondayColumn[], date: string, markScheduled: boolean): { values: Record<string, unknown>; missing: string[] } {
+  const r = scheduleColumnValues(cols, { teamName: '', date, markScheduled });
+  const fit = byTitle(cols).get('fitters');
+  if (fit) delete r.values[fit.id];
+  return { values: r.values, missing: r.missing.filter((m) => m !== 'Fitters') };
+}

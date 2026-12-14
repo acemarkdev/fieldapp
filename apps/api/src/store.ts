@@ -376,7 +376,7 @@ export async function allTestResults(tenantId: string, appVersion: string): Prom
 // All items across the tenant that have a planned install date (for the office calendar).
 export async function listScheduledItems(tenantId: string): Promise<any[]> {
   const { data, error } = await db().from('survey_items')
-    .select('id,full_code,room_code,item_code,install_status,planned_install_date,team_id,job_id, jobs(client_code,job_code,name)')
+    .select('id,full_code,room_code,item_code,flat,block,floor,item_type,kind,install_status,planned_install_date,team_id,job_id, jobs(client_code,job_code,name)')
     .eq('tenant_id', tenantId).not('planned_install_date', 'is', null).order('planned_install_date');
   if (error) throw error;
   return data ?? [];
