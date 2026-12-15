@@ -132,3 +132,23 @@ export function editProblem(start: Date, end: Date | null, running: boolean, now
   if (end.getTime() > now.getTime() + 60000) return 'Koniec nie może być w przyszłości.';
   return null;
 }
+
+// ---- loading in parts (0.85.0): the latest order, 10 tasks at a time, another order typed in ----
+export const PAGE = 10;
+/** What the worker typed → the text to look for in the order numbers ("394", "z394", "Z.394" all find Z.394);
+ *  null when there is nothing to look for. Characters that would break the database filter are dropped. */
+export function orderSearch(q: string): string | null {
+  const t = String(q ?? '').trim().replace(/[%,()*\\]/g, '');
+  if (!t) return null;
+  const m = /^z\s*\.?\s*(\d+)$/i.exec(t);
+  return m ? m[1] : t;
+}
+/** The order numbers among these tasks, newest number first (Z.410 before Z.394). */
+export function ordersOf(tasks: Pick<ProdTask, 'job_ref'>[]): string[] {
+  const num = (j: string) => +(/(\d+)/.exec(j)?.[1] ?? 0);
+  return [...new Set(tasks.map((t) => t.job_ref))].sort((a, b) => num(b) - num(a) || a.localeCompare(b));
+}
+/** Two task lists together, each task once (the later list wins). */
+export function mergeTasks(...lists: ProdTask[][]): ProdTask[] {
+  const m = new Map<string, ProdTask>(); for (const l of lists) for (const t of l) m.set(t.id, t); return [...m.values()];
+}

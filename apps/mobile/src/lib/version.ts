@@ -114,4 +114,7 @@
 // 0.83.0 — Item cards (job items, the fitter schedule) lead with the flat and room: “Flat 34 · Bedroom · W02”, the block,
 //   floor, type and full code small underneath; the job's items are listed flat by flat. Over the air on 0.79.0.
 // 0.84.0 — The top bar shows the signed-in person's name instead of their role (the demo still shows the role). Over the air on 0.79.0.
-export const APP_VERSION = '0.84.0';
+// 0.85.0 — Czas pracy loads in parts: the latest order with its first 10 tasks (“Pokaż kolejne 10”), another order by
+//   typing its number, Moje zadania from the worker's own entries; the edit sheet searches tasks on the server. No more
+//   reading every task and every WEM total on each open / Start / Stop. Needs migration 0133. Over the air on 0.79.0.
+export const APP_VERSION = '0.85.0';

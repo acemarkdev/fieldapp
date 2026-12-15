@@ -1,5 +1,5 @@
 // Run: npx tsx apps/mobile/src/lib/timeLogic.test.ts
-import { groupTasks, clock, hoursToday, recentTasks, taskLabel, editableToday, editableRecent, taskName, isFree, shiftWithinDay, atTime, hhmm, editProblem, todayByTask, countToday, measured, qtyDefault, parseQty, typeLabel, doneLine, taskOrder, type ProdTask } from './timeLogic';
+import { groupTasks, clock, hoursToday, recentTasks, taskLabel, editableToday, editableRecent, taskName, isFree, shiftWithinDay, atTime, hhmm, editProblem, todayByTask, countToday, measured, qtyDefault, parseQty, typeLabel, doneLine, taskOrder, orderSearch, ordersOf, mergeTasks, type ProdTask } from './timeLogic';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, got?: unknown) => { if (!cond) { fail++; console.error('✗ ' + name, got === undefined ? '' : JSON.stringify(got)); } };
@@ -47,6 +47,11 @@ ok('measured: a code and a planned quantity', measured(w[1]) && !measured(w[0]) 
 ok('quantity starts: work — what is left, setup 0, rework empty', qtyDefault('work', 8, 3) === '5' && qtyDefault('work', 8, 10) === '0' && qtyDefault('setup', 8, 0) === '0' && qtyDefault('rework', 8, 0) === '' && qtyDefault(null, 4, 1) === '3');
 ok('quantity typed', parseQty('8') === 8 && parseQty(' 2,5 ') === 2.5 && parseQty('') === null && parseQty('-1') === null && parseQty('abc') === null && parseQty('0') === 0);
 ok('labels', typeLabel('setup') === 'Przezbrojenie' && typeLabel(null) === '' && doneLine(w[2], 3) === 'zrobione 3 / 8 szt. skrzydła');
+
+ok('order search: 394, z394, Z.394 → 394; other text kept', orderSearch('394') === '394' && orderSearch('z394') === '394' && orderSearch(' Z.394 ') === '394' && orderSearch('WEM-12') === 'WEM-12');
+ok('order search: empty and filter-breaking characters', orderSearch('  ') === null && orderSearch('a,b(%)') === 'ab');
+ok('orders newest number first, each once', JSON.stringify(ordersOf(tasks)) === JSON.stringify(['Z.410', 'Z.394', 'Z.39']));
+ok('merge tasks: each once', mergeTasks(tasks, tasks.slice(0, 2)).length === tasks.length);
 
 if (fail) { console.error(fail + ' failed'); process.exit(1); }
 console.log('timeLogic: all passed');

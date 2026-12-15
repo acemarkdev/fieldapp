@@ -9,20 +9,23 @@
 // works in Orpiszew. WEM tasks made from an order (code + planned quantity) ask the time type at START (Praca /
 // Przezbrojenie / Poprawka — prod_start_typed) and the quantity done at STOP (prod_stop_qty) — also when another
 // task is started over a running one; each shows "zrobione x / planned" from prod_wem_done.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, ActivityIndicator, Alert, AppState, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { useKeyboardPad } from '../lib/useKeyboardPad';
 import { C } from '../lib/theme';
-import { groupTasks, clock, hoursToday, recentTasks, taskLabel, taskName, isFree, editableToday, editableRecent, shiftWithinDay, atTime, hhmm, editProblem, todayByTask, countToday, sameDay, measured, qtyDefault, parseQty, typeLabel, doneLine, fmtQty, TIME_TYPES, type ProdTask, type TimeEntry, type TimeType } from '../lib/timeLogic';
+import { groupTasks, clock, hoursToday, recentTasks, taskLabel, taskName, isFree, editableToday, editableRecent, shiftWithinDay, atTime, hhmm, editProblem, todayByTask, countToday, sameDay, measured, qtyDefault, parseQty, typeLabel, doneLine, fmtQty, TIME_TYPES, taskOrder, orderSearch, ordersOf, mergeTasks, PAGE, type ProdTask, type TimeEntry, type TimeType } from '../lib/timeLogic';
 
 export default function TimeScreen() {
   const [tasks, setTasks] = useState<ProdTask[]>([]);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [query, setQuery] = useState('');
+  // the orders: the latest one opens with its first 10 tasks; another is found by typing its number (0.85.0)
+  const [order, setOrder] = useState<string | null>(null), orderRef = useRef<string | null>(null);
+  const [orderTasks, setOrderTasks] = useState<ProdTask[]>([]), [shown, setShown] = useState(PAGE), [orderBusy, setOrderBusy] = useState(false);
+  const [orderQ, setOrderQ] = useState(''), [found, setFound] = useState<string[] | null>(null);
   const [now, setNow] = useState(Date.now());
   const [editing, setEditing] = useState<TimeEntry | null>(null);
   const [pickFirst, setPickFirst] = useState(false);   // open the edit sheet on the task list (an entry with no task yet)
@@ -41,24 +44,61 @@ export default function TimeScreen() {
     AsyncStorage.setItem(NAMES_KEY, JSON.stringify(next)).catch(() => {}); return next;
   });
 
-  const load = useCallback(async () => {
+  // the task columns (the WEM ones need migrations 0114 / 0115 — without them the plain columns)
+  const TCOLS = 'id,job_ref,operation,alias,export_name,code,position,station,planned_qty,unit', TCOLS0 = 'id,job_ref,operation,alias,export_name';
+  const taskQ = useCallback(async (f: (q: any) => any): Promise<ProdTask[]> => {
+    let r: any = await f(supabase.from('prod_tasks').select(TCOLS).eq('active', true));
+    if (r.error) r = await f(supabase.from('prod_tasks').select(TCOLS0).eq('active', true));
+    if (r.error) throw r.error; return (r.data as ProdTask[]) ?? [];
+  }, []);
+  // WEM "done so far" for these tasks only (migration 0133; without it nothing is shown rather than a slow total)
+  const loadDone = useCallback(async (list: ProdTask[]) => {
+    const ids = list.filter((t) => measured(t)).map((t) => t.id); if (!ids.length) return;
+    const d = await supabase.rpc('prod_wem_done_for', { p_tasks: ids });
+    if (!d.error) setDone((cur) => { const m = new Map(cur); for (const r of (d.data as any[]) ?? []) m.set(r.task_id, Number(r.done) || 0); return m; });
+  }, []);
+  // one order's tasks, in the order of the work; the first 10 shown
+  const openOrder = useCallback(async (job: string) => {
+    setOrderBusy(true);
     try {
-      // the WEM columns (migrations 0114 / 0115) may not be there yet — then the plain columns
-      const tq = (cols: string) => supabase.from('prod_tasks').select(cols).eq('active', true).order('job_ref');
+      const list = (await taskQ((q) => q.eq('job_ref', job).limit(1000))).sort(taskOrder);
+      orderRef.current = job; setOrder(job); setOrderTasks(list); setShown(PAGE); setFound(null); setOrderQ('');
+      setTasks((cur) => mergeTasks(cur, list)); loadDone(list);
+    } catch { Alert.alert('Brak połączenia', 'Nie udało się wczytać zlecenia. Spróbuj ponownie.'); }
+    setOrderBusy(false);
+  }, [taskQ, loadDone]);
+  // the worker's entries and the tasks they used; the latest order the first time (and on swipe down)
+  const load = useCallback(async (withOrder = false) => {
+    try {
       const eq = (cols: string) => supabase.from('time_entries').select(cols).order('started_at', { ascending: false }).limit(60);
-      let [t, e]: any[] = await Promise.all([tq('id,job_ref,operation,alias,export_name,code,position,station,planned_qty,unit'), eq('id,task_id,task_name,job_key,started_at,ended_at,note,time_type,qty_done')]);
-      if (t.error) t = await tq('id,job_ref,operation,alias,export_name');
+      let e: any = await eq('id,task_id,task_name,job_key,started_at,ended_at,note,time_type,qty_done');
       if (e.error) e = await eq('id,task_id,task_name,job_key,started_at,ended_at,note');
-      if (t.error) throw t.error; if (e.error) throw e.error;
-      setTasks((t.data as ProdTask[]) ?? []); setEntries((e.data as TimeEntry[]) ?? []);
-      if (((t.data as ProdTask[]) ?? []).some((x) => measured(x))) {
-        const d = await supabase.rpc('prod_wem_done');
-        if (!d.error) setDone(new Map(((d.data as any[]) ?? []).map((r) => [r.task_id, Number(r.done) || 0])));
+      if (e.error) throw e.error;
+      const list = (e.data as TimeEntry[]) ?? [], ids = [...new Set(list.map((x) => x.task_id).filter(Boolean) as string[])];
+      const used = ids.length ? await taskQ((q) => q.in('id', ids)) : [];
+      setEntries(list); setTasks((cur) => mergeTasks(cur, used)); loadDone(used);
+      if (withOrder || !orderRef.current) {
+        const job = orderRef.current ?? (await taskQ((q) => q.order('created_at', { ascending: false }).limit(1)))[0]?.job_ref;
+        if (job) await openOrder(job);
       }
     } catch { Alert.alert('Brak połączenia', 'Nie udało się wczytać zadań. Sprawdź internet i przeciągnij w dół, aby odświeżyć.'); }
     setLoading(false);
-  }, []);
-  useEffect(() => { load(); }, [load]);
+  }, [taskQ, loadDone, openOrder]);
+  // typing an order number: the matching orders (newest first) to choose from
+  useEffect(() => {
+    const p = orderSearch(orderQ); if (!p) { setFound(null); return; }
+    const id = setTimeout(async () => {
+      const r = await supabase.from('prod_tasks').select('job_ref').eq('active', true).ilike('job_ref', '%' + p + '%').limit(500);
+      setFound(r.error ? [] : ordersOf((r.data as any[]) ?? []).slice(0, 12));
+    }, 350);
+    return () => clearTimeout(id);
+  }, [orderQ]);
+  // the edit sheet's task search, on the server (the phone no longer holds every task)
+  const searchTasks = useCallback(async (text: string): Promise<ProdTask[]> => {
+    const p = orderSearch(text); if (!p) return [];
+    try { return (await taskQ((q) => q.or('job_ref.ilike.%' + p + '%,operation.ilike.%' + p + '%,alias.ilike.%' + p + '%').limit(60))).sort((x, y) => x.job_ref.localeCompare(y.job_ref) || taskOrder(x, y)); } catch { return []; }
+  }, [taskQ]);
+  useEffect(() => { load(true); }, [load]);
   useEffect(() => { const sub = AppState.addEventListener('change', (st) => { if (st === 'active') load(); }); return () => sub.remove(); }, [load]);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
 
@@ -89,7 +129,6 @@ export default function TimeScreen() {
   const runningFree = !!running && isFree(running);
   const freeCount = entries.filter((e) => isFree(e) && editableRecent(e, new Date(now))).length;
   const recent = recentTasks(entries, tasks, 6);
-  const groups = groupTasks(tasks, query);
   const today = hoursToday(entries, new Date(now));
   const byTask = todayByTask(entries, new Date(now));
   const nToday = countToday(entries, new Date(now));
@@ -126,7 +165,7 @@ export default function TimeScreen() {
   return (
     <View style={s.fill}>
       <ScrollView style={s.fill} contentContainerStyle={{ padding: 12, paddingBottom: 40 }} keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>
+        refreshControl={<RefreshControl refreshing={false} onRefresh={() => load(true)} />}>
         {/* the running task: compact, so the task lists start high on the screen */}
         <View style={[s.card, running ? s.cardOn : null]}>
           <View style={{ flex: 1 }}>
@@ -168,14 +207,23 @@ export default function TimeScreen() {
           {recent.map((t) => taskRow(t, taskName(t, own), true))}
         </View>
 
-        <TextInput style={s.search} placeholder="Szukaj: numer zlecenia lub operacja" placeholderTextColor={C.muted} value={query} onChangeText={setQuery} autoCorrect={false} />
-        {groups.length === 0 && <Text style={[s.muted, { textAlign: 'center', marginTop: 20 }]}>{tasks.length ? 'Brak zadań dla tego wyszukiwania.' : 'Brak zadań — kierownik produkcji musi je wczytać.'}</Text>}
-        {groups.map((g) => (
-          <View key={g.job} style={s.group}>
-            <Text style={s.job}>{g.job}</Text>
-            {g.tasks.map((t) => taskRow(t, t.operation))}
+        <TextInput style={s.search} placeholder="Inne zlecenie: wpisz numer (np. 394)" placeholderTextColor={C.muted} value={orderQ} onChangeText={setOrderQ} autoCorrect={false} autoCapitalize="characters" returnKeyType="search" />
+        {found && (found.length
+          ? <View style={s.orderChips}>{found.map((j) => <TouchableOpacity key={j} style={[s.orderChip, j === order && s.orderChipOn]} onPress={() => openOrder(j)} activeOpacity={0.8}><Text style={[s.orderChipT, j === order && { color: '#fff' }]}>{j}</Text></TouchableOpacity>)}</View>
+          : <Text style={[s.muted, { textAlign: 'center', marginVertical: 8 }]}>Brak zlecenia o tym numerze.</Text>)}
+        {orderBusy && <ActivityIndicator color={C.magenta} style={{ marginVertical: 10 }} />}
+        {!orderBusy && !order && <Text style={[s.muted, { textAlign: 'center', marginTop: 20 }]}>Brak zadań — kierownik produkcji musi je wczytać.</Text>}
+        {!orderBusy && order && (
+          <View style={s.group}>
+            <Text style={s.job}>{order} · {orderTasks.length} {orderTasks.length === 1 ? 'zadanie' : 'zadań'}</Text>
+            {orderTasks.slice(0, shown).map((t) => taskRow(t, t.operation))}
+            {orderTasks.length > shown && (
+              <TouchableOpacity style={s.more} onPress={() => setShown((n) => n + PAGE)} activeOpacity={0.8}>
+                <Text style={s.moreT}>Pokaż kolejne {Math.min(PAGE, orderTasks.length - shown)} (zostało {orderTasks.length - shown})</Text>
+              </TouchableOpacity>
+            )}
           </View>
-        ))}
+        )}
 
         </>}
 
@@ -209,7 +257,7 @@ export default function TimeScreen() {
         })}
         </>}
       </ScrollView>
-      {editing && <EditEntry entry={editing} wem={!!editing.time_type || measured(tasks.find((x) => x.id === editing.task_id))} pickFirst={pickFirst} tasks={tasks} recent={recent} own={own} label={(() => { const t = tasks.find((x) => x.id === editing.task_id); return t ? taskName(t, own) : editing.task_name ?? ''; })()}
+      {editing && <EditEntry entry={editing} searchTasks={searchTasks} wem={!!editing.time_type || measured(tasks.find((x) => x.id === editing.task_id))} pickFirst={pickFirst} tasks={tasks} recent={recent} own={own} label={(() => { const t = tasks.find((x) => x.id === editing.task_id); return t ? taskName(t, own) : editing.task_name ?? ''; })()}
         onClose={() => setEditing(null)}
         onDelete={editableToday(editing, new Date(now)) ? () => editing && removeEntry(editing) : null}
         onSave={async (startD, endD, note, taskId, wemType, wemQty) => {
@@ -267,7 +315,7 @@ function TimeField({ title, d, text, setD, setText }: { title: string; d: Date; 
   );
 }
 
-function EditEntry({ entry, wem, label, tasks, recent, own, pickFirst, onClose, onSave, onDelete }: { entry: TimeEntry; wem: boolean; label: string; pickFirst: boolean; tasks: ProdTask[]; recent: ProdTask[]; own: Record<string, string>; onClose: () => void; onSave: (start: Date, end: Date | null, note: string, taskId: string | null, type: TimeType | null, qty: number | null) => void; onDelete: (() => void) | null }) {
+function EditEntry({ entry, wem, label, tasks, recent, own, pickFirst, onClose, onSave, onDelete, searchTasks }: { searchTasks: (q: string) => Promise<ProdTask[]>; entry: TimeEntry; wem: boolean; label: string; pickFirst: boolean; tasks: ProdTask[]; recent: ProdTask[]; own: Record<string, string>; onClose: () => void; onSave: (start: Date, end: Date | null, note: string, taskId: string | null, type: TimeType | null, qty: number | null) => void; onDelete: (() => void) | null }) {
   // WEM: the time type and (once stopped) the quantity done
   const [wType, setWType] = useState<TimeType | null>(entry.time_type ?? null);
   const [qtyText, setQtyText] = useState(entry.qty_done == null ? '' : String(entry.qty_done).replace('.', ','));
@@ -278,9 +326,11 @@ function EditEntry({ entry, wem, label, tasks, recent, own, pickFirst, onClose, 
   const [taskId, setTaskId] = useState<string | null>(entry.task_id);
   const [picking, setPicking] = useState(pickFirst);
   const [q, setQ] = useState('');
-  const chosen = taskId ? tasks.find((x) => x.id === taskId) : undefined;
+  const [hits, setHits] = useState<ProdTask[]>([]);   // tasks found on the server for the search
+  useEffect(() => { if (!q.trim()) { setHits([]); return; } const id = setTimeout(() => { searchTasks(q).then(setHits); }, 350); return () => clearTimeout(id); }, [q, searchTasks]);
+  const chosen = taskId ? tasks.find((x) => x.id === taskId) ?? hits.find((x) => x.id === taskId) : undefined;
   const moved = !!taskId && taskId !== entry.task_id;
-  const choices = q.trim() ? groupTasks(tasks, q).flatMap((g) => g.tasks).slice(0, 40) : recent;
+  const choices = q.trim() ? (hits.length ? hits : groupTasks(tasks, q).flatMap((g) => g.tasks)).slice(0, 40) : recent;
   const [start, setStart] = useState(new Date(entry.started_at));
   const [end, setEnd] = useState<Date | null>(entry.ended_at ? new Date(entry.ended_at) : null);
   const [startText, setStartText] = useState(hhmm(new Date(entry.started_at)));
@@ -407,6 +457,12 @@ function RenameTask({ task, current, onClose, onSave }: { task: ProdTask; curren
 }
 
 const s = StyleSheet.create({
+  orderChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  orderChip: { borderWidth: 1, borderColor: C.purple, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: '#fff' },
+  orderChipOn: { backgroundColor: C.purple },
+  orderChipT: { color: C.purple, fontWeight: '800', fontSize: 14 },
+  more: { paddingVertical: 12, alignItems: 'center' },
+  moreT: { color: C.magenta, fontWeight: '800', fontSize: 14 },
   fill: { flex: 1, backgroundColor: C.bg },
   center: { alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: C.white, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
