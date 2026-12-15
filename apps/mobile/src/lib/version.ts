@@ -113,4 +113,5 @@
 //   top and the team on each item. Over the air on 0.79.0; needs office 1.113.0.
 // 0.83.0 — Item cards (job items, the fitter schedule) lead with the flat and room: “Flat 34 · Bedroom · W02”, the block,
 //   floor, type and full code small underneath; the job's items are listed flat by flat. Over the air on 0.79.0.
-export const APP_VERSION = '0.83.0';
+// 0.84.0 — The top bar shows the signed-in person's name instead of their role (the demo still shows the role). Over the air on 0.79.0.
+export const APP_VERSION = '0.84.0';

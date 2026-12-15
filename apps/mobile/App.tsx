@@ -40,6 +40,7 @@ export default function App() {
   const [role, setRole] = useState<string | null>(null);
   const [teamId, setTeamId] = useState<string | null>(null);
   const [allTeams, setAllTeams] = useState(false);   // fitter manager: a fitter who sees every team (migration 0132)
+  const [userName, setUserName] = useState<string | null>(null);   // shown in the top bar instead of the role
   const [job, setJob] = useState<Job | null>(null);
   const [itemId, setItemId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -74,26 +75,28 @@ export default function App() {
 
   // Load the signed-in user's role so we can hide actions they aren't allowed to use.
   useEffect(() => {
-    if (!session) { setRole(null); setTeamId(null); setAllTeams(false); return; }
+    if (!session) { setRole(null); setTeamId(null); setAllTeams(false); setUserName(null); return; }
     let cancelled = false;
     (async () => {
       // Link this auth identity to its app_users row (by email) if it isn't already —
       // otherwise RLS hides the user's own row and the role loads as null.
       try { await supabase.rpc('link_current_user'); } catch { /* older DB without the fn */ }
-      let { data, error } = await supabase.from('app_users').select('role,team_id,all_teams').eq('auth_user_id', session.user.id).maybeSingle();
-      if (error) ({ data } = await supabase.from('app_users').select('role,team_id').eq('auth_user_id', session.user.id).maybeSingle());   // before migration 0132
+      let { data, error } = await supabase.from('app_users').select('role,team_id,all_teams,name').eq('auth_user_id', session.user.id).maybeSingle();
+      if (error) ({ data } = await supabase.from('app_users').select('role,team_id,name').eq('auth_user_id', session.user.id).maybeSingle());   // before migration 0132
       if (cancelled) return;
       setAllTeams(!!(data as any)?.all_teams);
+      let nm: string | null = (data as any)?.name ?? null;
       let row = data as { role?: string; team_id?: string | null } | null;
       // Roles that may not read tables directly (logistics) get their role from the office server instead.
       if (!row?.role) {
         try {
           const r = await fetch(officeUrl(process.env.EXPO_PUBLIC_OFFICE_URL, process.env.EXPO_PUBLIC_SUPABASE_URL) + '/api/me', { headers: { Authorization: 'Bearer ' + session.access_token } });
-          if (r.ok) { const me = await r.json(); if (me?.role) row = { role: me.role, team_id: me.team_id ?? null }; }
+          if (r.ok) { const me = await r.json(); if (me?.role) row = { role: me.role, team_id: me.team_id ?? null }; if (me?.name) nm = me.name; }
         } catch { /* offline: stays without a role */ }
       }
       if (cancelled) return;
       setRole(row?.role ?? null);
+      setUserName(nm || session.user.email || null);
       if (!demo) noteSeen(true);   // the office sees this person uses the phone app (Urlopy ▸ Employees)
       if (row?.role && !demo) registerPush();   // this phone gets the user's notifications (leave …)
       setTeamId(row?.team_id ?? null);
@@ -121,7 +124,7 @@ export default function App() {
     <SafeAreaView style={s.fill} edges={['top', 'bottom']}>
       <StatusBar barStyle="light-content" />
       <View style={s.topbar}>
-        <Text style={[s.brand, { flex: 1 }]} numberOfLines={1}>ACE<Text style={s.brandB}>GROUP</Text> <Text style={s.field}>Field · v{APP_VERSION}{role ? ` · ${role}` : ''}</Text></Text>
+        <Text style={[s.brand, { flex: 1 }]} numberOfLines={1}>ACE<Text style={s.brandB}>GROUP</Text> <Text style={s.field}>Field · v{APP_VERSION}{demo ? (role ? ` · ${role}` : '') : userName ? ` · ${userName}` : ''}</Text></Text>
         {leave.show && !hasLeaveTab ? <TouchableOpacity onPress={() => setLeaveMode(!leaveMode)} style={{ marginRight: 14 }}><Text style={s.signout}>{leaveMode ? '‹ Wróć' : 'Urlopy' + (leave.waiting ? ' (' + leave.waiting + ')' : '')}</Text></TouchableOpacity> : null}
         <TouchableOpacity onPress={() => (demo ? exitDemo() : unregisterPush().finally(() => supabase.auth.signOut()))}>
           <Text style={s.signout}>{demo ? 'Exit demo' : 'Sign out'}</Text>
