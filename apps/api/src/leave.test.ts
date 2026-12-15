@@ -1,5 +1,5 @@
 // Run: npx tsx apps/api/src/leave.test.ts
-import { workDays, daysOff, serviceAt, annualAllowance, balance, requestFields, canDecide, type Employee, type Req, bulkPick, hrOver, actorFor } from './leave';
+import { workDays, daysOff, serviceAt, annualAllowance, balance, requestFields, canDecide, type Employee, type Req, bulkPick, hrOver, actorFor, supOver } from './leave';
 
 let fail = 0;
 const ok = (name: string, cond: boolean, got?: unknown) => { if (!cond) { fail++; console.error('✗ ' + name, got === undefined ? '' : JSON.stringify(got)); } };
@@ -60,6 +60,17 @@ ok('bulk add: WEM = set to WEM; Acemark = an employee ID and not WEM; never inac
 const fin = actorFor({ id: 'f', name: 'F', role: 'acemark_finance' }), lo = actorFor({ id: 'l', name: 'L', role: 'logistics' }), ad = actorFor({ id: 'a', name: 'A', role: 'admin' }), pr = actorFor({ id: 'p', name: 'P', role: 'production' });
 ok('leave HR: admin all; Acemark Finance → Acemark; Logistics → WEM; never their own; others none', hrOver(ad, { user_id: 'x', company: 'wem' }) && hrOver(fin, { user_id: 'x', company: 'acemark' }) && !hrOver(fin, { user_id: 'x', company: 'wem' })
   && hrOver(lo, { user_id: 'x', company: 'wem' }) && !hrOver(lo, { user_id: 'x', company: 'acemark' }) && !hrOver(lo, { user_id: 'l', company: 'wem' }) && !hrOver(pr, { user_id: 'x', company: 'wem' }) && !pr.isHr);
+
+{ // production manager: his company's production workers, team leaders and warehouse — not office staff, not the other company, not himself
+  const pm = { ...actorFor({ id: 'pm', name: 'PM', role: 'production_manager' }), supCompany: 'wem' as const };
+  ok('prod manager: WEM worker yes', supOver(pm, { id: 'w', role: 'production', prod_company: 'wem' }));
+  ok('prod manager: WEM team leader and warehouse yes', supOver(pm, { id: 'l', role: 'production_lead', prod_company: 'wem' }) && supOver(pm, { id: 'h', role: 'warehouse', prod_company: 'wem' }));
+  ok('prod manager: Acemark worker no', !supOver(pm, { id: 'a', role: 'production', prod_company: null }));
+  ok('prod manager: office staff no', !supOver(pm, { id: 'o', role: 'office', prod_company: 'wem' }));
+  ok('prod manager: not himself', !supOver({ ...pm, supCompany: 'wem' }, { id: 'pm', role: 'production', prod_company: 'wem' }));
+  ok('other roles: never', !supOver(actorFor({ id: 'x', name: 'X', role: 'office' }), { id: 'w', role: 'production', prod_company: 'wem' }));
+  ok('prod manager is not HR', !pm.isHr && !pm.hrEdit);
+}
 
 if (fail) { console.error(fail + ' failed'); process.exit(1); }
 console.log('leave: all passed');

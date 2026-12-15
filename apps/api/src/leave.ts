@@ -141,7 +141,24 @@ const empOut = (r: any): Employee => ({ ...r, service_years: Number(r.service_ye
 export async function companyOff(tenantId: string): Promise<Set<string>> { return new Set((await all<any>('leave_calendar', 'day', tenantId)).map((r) => String(r.day).slice(0, 10))); }
 
 /** hrScope: what HR the actor is — 'all' (admin), one company (Acemark Finance → Acemark, Logistics → WEM), or none. */
-export interface Actor { id: string; name: string; isHr: boolean; hrEdit: boolean; hrScope?: 'all' | 'wem' | 'acemark' | null }
+export interface Actor { id: string; name: string; isHr: boolean; hrEdit: boolean; hrScope?: 'all' | 'wem' | 'acemark' | null; supCompany?: 'acemark' | 'wem' | null }
+/** The production manager sees and decides the leave of the production staff (production workers, team leaders,
+ *  warehouse) of his company (app_users.prod_company; none = Acemark) — not their set-up, and not his own leave. */
+export const SUP_ROLES = ['production', 'production_lead', 'warehouse'];
+const coOf = (v: unknown): 'acemark' | 'wem' => (String(v ?? '').toLowerCase() === 'wem' ? 'wem' : 'acemark');
+export const supOver = (a: Actor, u: { id: string; role?: string | null; prod_company?: string | null } | null | undefined) =>
+  !!a.supCompany && !!u && u.id !== a.id && SUP_ROLES.includes(String(u.role)) && coOf(u.prod_company) === a.supCompany;
+/** Make the actor a production manager over his company's production staff (role production_manager). */
+export async function withSupervisor(a: Actor, role: string): Promise<Actor> {
+  if (role !== 'production_manager') return a;
+  const { data, error } = await db().from('app_users').select('prod_company').eq('id', a.id).maybeSingle();
+  return { ...a, supCompany: error ? 'acemark' : coOf((data as any)?.prod_company) };
+}
+async function supOverUser(tenantId: string, a: Actor, userId: string): Promise<boolean> {
+  if (!a.supCompany) return false;
+  const { data, error } = await db().from('app_users').select('id,role,prod_company').eq('tenant_id', tenantId).eq('id', userId).maybeSingle();
+  if (error) return false; return supOver(a, data as any);
+}
 /** The leave HR of a role: admin — everyone; Acemark Finance — Acemark staff; Logistics — WEM staff. */
 export const hrScopeOf = (role: string): 'all' | 'wem' | 'acemark' | null => role === 'admin' ? 'all' : role === 'acemark_finance' ? 'acemark' : role === 'logistics' ? 'wem' : null;
 export const actorFor = (u: { id: string; name: string; role: string }): Actor => { const sc = hrScopeOf(u.role); return { id: u.id, name: u.name, isHr: !!sc, hrEdit: !!sc, hrScope: sc }; };
@@ -166,22 +183,23 @@ export async function hrMayManage(tenantId: string, a: Actor, userId: string, co
  *  board member the other board members. */
 export async function leaveView(tenantId: string, actor: Actor, year: number) {
   const [emps, bals, reqs, cal, users] = await Promise.all([all<any>('leave_employees', '*', tenantId), all<any>('leave_balances', '*', tenantId), all<any>('leave_requests', '*', tenantId, (q) => q.order('date_from', { ascending: false })),
-    all<any>('leave_calendar', 'day,note', tenantId), all<any>('app_users', 'id,name,email,role,active', tenantId)]);
+    all<any>('leave_calendar', 'day,note', tenantId), all<any>('app_users', 'id,name,email,role,active,prod_company', tenantId)]);
   const seen = actor.isHr ? await appSeenByUser(tenantId).catch(() => new Map()) : new Map();
   const off = new Set(cal.map((c) => String(c.day).slice(0, 10))), name = new Map(users.map((u) => [u.id, u.name || u.email]));
   const E = emps.map(empOut).map((e) => ({ ...e, name: name.get(e.user_id) ?? '?' })), byUser = new Map(E.map((e) => [e.user_id, e]));
   const balOf = (uid: string, y: number) => bals.find((b) => b.user_id === uid && b.year === y) ?? null;
   const R: (Req & any)[] = reqs.map((r) => ({ ...r, days: Number(r.days), name: name.get(r.user_id) ?? '?', approver: r.approver_id ? name.get(r.approver_id) ?? '?' : 'Board' }));
   const me = byUser.get(actor.id) ?? null, meBoard = !!me?.is_board;
-  const hr = (uid: string) => hrOver(actor, byUser.get(uid));
-  const team = E.filter((e) => hr(e.user_id) || e.manager_id === actor.id || (meBoard && e.is_board));
+  const userBy = new Map(users.map((u) => [u.id, u]));
+  const hr = (uid: string) => hrOver(actor, byUser.get(uid)), sup = (uid: string) => !!byUser.get(uid) && supOver(actor, userBy.get(uid));
+  const team = E.filter((e) => hr(e.user_id) || sup(e.user_id) || e.manager_id === actor.id || (meBoard && e.is_board));
   const stats = (e: Employee) => ({ user_id: e.user_id, name: (e as any).name, manager: e.manager_id ? name.get(e.manager_id) ?? '?' : null, is_board: e.is_board, active: e.active, ...balance(e, year, R, balOf(e.user_id, year), off) });
   return {
     year, types: LEAVE_TYPES.map((t) => ({ key: t, label: TYPE_LABEL[t], limit: YEAR_LIMIT[t] ?? null })), events: Object.entries(EVENTS).map(([k, v]) => ({ key: k, ...v })),
     daysOff: [year - 1, year, year + 1].flatMap((y) => daysOff(y, off)), companyDays: cal.map((c) => ({ day: String(c.day).slice(0, 10), note: c.note })),
     me: me ? { employee: me, balance: stats(me), lastYear: balance(me, year - 1, R, balOf(me.user_id, year - 1), off) } : null,
     myRequests: R.filter((r) => r.user_id === actor.id),
-    toApprove: R.filter((r) => r.status === 'submitted' && canDecide(r, actor.id, meBoard, hr(r.user_id)) && (hr(r.user_id) || r.user_id !== actor.id || meBoard)),
+    toApprove: R.filter((r) => r.status === 'submitted' && canDecide(r, actor.id, meBoard, hr(r.user_id) || sup(r.user_id)) && (hr(r.user_id) || sup(r.user_id) || r.user_id !== actor.id || meBoard)),
     team: team.map(stats), teamRequests: R.filter((r) => team.some((e) => e.user_id === r.user_id)),
     isHr: actor.isHr, hrEdit: actor.hrEdit, hrScope: actor.hrScope ?? (actor.isHr ? 'all' : null), isManager: team.length > 0,
     employees: actor.isHr ? E.filter((e) => hr(e.user_id)).map((e) => ({ ...e, app: seen.get(e.user_id) ?? null, balances: bals.filter((b) => b.user_id === e.user_id).map((b) => ({ year: b.year, carryover: Number(b.carryover), used_before: Number(b.used_before) })) })) : [],
@@ -214,7 +232,7 @@ export async function decideRequest(tenantId: string, actor: Actor, id: string, 
   if (r.status !== 'submitted') return fail(409, 'This request has already been decided.');
   const me = await db().from('leave_employees').select('is_board').eq('tenant_id', tenantId).eq('user_id', actor.id).maybeSingle();
   if (me.error) throw me.error;
-  const hr = hrOver(actor, await empCompany(tenantId, r.user_id));
+  const hr = hrOver(actor, await empCompany(tenantId, r.user_id)) || await supOverUser(tenantId, actor, r.user_id);
   if (!canDecide(r, actor.id, !!me.data?.is_board, hr)) return fail(403, 'This request is for someone else to approve.');
   if (r.user_id === actor.id && !me.data?.is_board && !hr) return fail(403, 'You cannot approve your own request.');
   const { error: e2 } = await db().from('leave_requests').update({ status: approve ? 'approved' : 'rejected', decided_by: actor.name, decided_at: new Date().toISOString(), decision_note: clean(note).slice(0, 300) || null }).eq('id', id).eq('status', 'submitted');
@@ -241,11 +259,13 @@ export function leaveLine(r: { type: string; date_from: string; date_to: string;
 }
 async function notifyNew(tenantId: string, uid: string, e: Employee, q: NewReq): Promise<void> {
   try {
-    const u = await db().from('app_users').select('name,email').eq('id', uid).maybeSingle();
+    const u = await db().from('app_users').select('name,email,role,prod_company').eq('id', uid).maybeSingle();
     const who = (u.data as any)?.name || (u.data as any)?.email || '';
     let to: (string | null)[] = [q.approver_id];
     if (q.status === 'recorded') to = [e.manager_id];   // sick leave: the manager is told, nothing to approve
     else if (!q.approver_id) { const b = await db().from('leave_employees').select('user_id').eq('tenant_id', tenantId).eq('is_board', true).eq('active', true); to = (b.data ?? []).map((x: any) => x.user_id).filter((x: string) => x !== uid); }
+    // the production manager of a production worker's company is told too (he can decide the request)
+    if (SUP_ROLES.includes(String((u.data as any)?.role))) { const pm = await db().from('app_users').select('id,prod_company').eq('tenant_id', tenantId).eq('role', 'production_manager').eq('active', true); to = to.concat(((pm.data ?? []) as any[]).filter((x) => coOf(x.prod_company) === coOf((u.data as any)?.prod_company) && x.id !== uid).map((x) => x.id)); }
     await sendPush(tenantId, to, q.status === 'recorded' ? { title: 'Zgłoszone L4', body: who + ': ' + leaveLine(q), data: { screen: 'leave' } } : { title: 'Nowy wniosek urlopowy', body: who + ': ' + leaveLine(q), data: { screen: 'leave' } });
   } catch (err: any) { console.error('[leave push]', err?.message ?? err); }
 }

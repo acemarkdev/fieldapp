@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.114.0';
+export const APP_VERSION = '1.115.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.115.0', date: '2026-12-15', changes: [
+    'Urlopy: the production manager sees the leave of the production staff of his company (production workers, team leaders and warehouse; Acemark or WEM as set on his user) — their requests, balances and the calendar, in the office and on the phone — and can approve or reject their requests. He is told by a notification when one of them asks for leave or records L4. The leave set-up (start dates, allowances) stays with HR; his own leave still goes to his manager.',
+  ] },
   { version: '1.114.0', date: '2026-12-14', changes: [
     'Calendar ▸ the chosen day’s items read like on the phone: “Flat 34 · Bedroom · W02” in bold, the job and team under it, and the block, floor, type and full code small; sorted by job, then flat, room and item. Snags are marked.',
     'Item window: PLANNED INSTALL DATE — change the date and press “Save and sync to Monday”: the app and the item’s Monday row (Plan Install Date; Install status Scheduled when it had none) are updated together, so the morning pull keeps it. It says if Monday could not be updated. An item not on Monday yet is saved in the app only. The calendar moves the item at once.',

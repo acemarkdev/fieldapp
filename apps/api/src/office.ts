@@ -32,7 +32,7 @@ import { wemReady, listCatalog as listWemCatalog, importCatalog as importWemCata
 import { reportingLevel as prodReportingLevel, setHoursPerDay as setProdHoursPerDay } from './prodReporting';
 import { analyse as analyseWem, wemExportRows, WEM_EXPORT_HEAD } from './wemAnalysis';
 import { registerToken as registerPushToken, removeToken as removePushToken, noteSeen as noteAppSeen } from './push';
-import { leaveView, addRequest as addLeaveRequest, decideRequest as decideLeave, cancelRequest as cancelLeave, saveEmployee as saveLeaveEmployee, saveBalance as saveLeaveBalance, setCompanyDay as setLeaveCompanyDay, addAllOf as addAllLeaveOf, notifyEmployees as notifyLeaveStaff, actorFor as leaveActor, hrMayManage as leaveHrMay } from './leave';
+import { leaveView, addRequest as addLeaveRequest, decideRequest as decideLeave, cancelRequest as cancelLeave, saveEmployee as saveLeaveEmployee, saveBalance as saveLeaveBalance, setCompanyDay as setLeaveCompanyDay, addAllOf as addAllLeaveOf, notifyEmployees as notifyLeaveStaff, withSupervisor as leaveSupervisor, actorFor as leaveActor, hrMayManage as leaveHrMay } from './leave';
 import { orderPapers, latestQuotes, addDoc, deleteDoc, addQuote, updateQuote, deleteQuote, syncOrder as syncOrderFromQuotes, papersReady } from './finOrderPapers';
 import { listCustomers as listOrderCustomers, createCustomer, updateCustomer, customersReady, COUNTRIES, countryCode, splitOrderRef, buildOrderRef, peekOrderNumber, takeOrderNumber, setNextOrderNumber, codeTaken } from './finCustomers';
 import { statutoryData, writedownField, setWritedown } from './perfStatutory';
@@ -923,7 +923,7 @@ const server = createServer(async (req, res) => {
       // everyone sees their own leave and the requests they approve (their team; the board's for a board member). HR sees
       // all employees, decides any request and changes the set-up: admin for everyone, Acemark Finance for Acemark staff,
       // Logistics for WEM staff (not their own leave); company days off: admin only
-      const actor = leaveActor({ id: ctx.id, name: ctx.name, role: ctx.role });
+      const actor = await leaveSupervisor(leaveActor({ id: ctx.id, name: ctx.name, role: ctx.role }), ctx.role);   // + the production manager over his company's production staff
       const parts = p.split('/'), a = parts[3] ?? '', id = parts[4] ?? '', sub = parts[5] ?? '';
       try {
         if (!a && req.method === 'GET') { const y = Number(url.searchParams.get('year')) || new Date().getFullYear(); send(res, 200, await leaveView(ctx.tenant_id, actor, y)); return; }
