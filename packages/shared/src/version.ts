@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.116.1';
+export const APP_VERSION = '1.116.2';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.116.2', date: '2026-12-16', changes: [
+    'Fix: Bonus scheme showed no result (the period table, per person and per quarter tables) — only the scenario comparison. They show again under the people.',
+  ] },
   { version: '1.116.1', date: '2026-12-16', changes: [
     'Bonus scheme: a table per quarter (or month) with each person’s gross in it, their bonus and the total, plus the budget, what is not allocated and the cost with on-cost — under the per-person year table.',
   ] },
