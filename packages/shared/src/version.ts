@@ -1,11 +1,14 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.116.0';
+export const APP_VERSION = '1.116.1';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.116.1', date: '2026-12-16', changes: [
+    'Bonus scheme: a table per quarter (or month) with each person’s gross in it, their bonus and the total, plus the budget, what is not allocated and the cost with on-cost — under the per-person year table.',
+  ] },
   { version: '1.116.0', date: '2026-12-16', changes: [
     'Performance ▸ Bonus scheme (needs Payroll access): try a results bonus for the production team on a past year to set next year’s targets. A scenario has the period (quarter or month), the sales counted (Orpiszew, or with Trade), the threshold, the pool as % of sales above it, a gross-margin gate (full / reduced / nothing), the cap per person as % of their gross pay, the employer on-cost and the people in the programme (from the payroll lists).',
     'Everyone gets the same % of their own gross pay: pool ÷ the members’ gross, up to the cap; a pool over the cap is shown as not allocated. Per period and per person, with the cost including on-cost. Scenarios can be saved and compared side by side on the chosen year.',
