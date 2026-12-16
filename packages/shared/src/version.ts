@@ -1,11 +1,15 @@
 // Single source of truth for the app version, shared by web (and later mobile).
 // Bump APP_VERSION and add a CHANGELOG entry whenever we ship a change.
 //   MAJOR.MINOR.PATCH — MINOR for new features, PATCH for fixes/tweaks.
-export const APP_VERSION = '1.115.1';
+export const APP_VERSION = '1.116.0';
 
 export interface ChangelogEntry { version: string; date: string; changes: string[]; }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.116.0', date: '2026-12-16', changes: [
+    'Performance ▸ Bonus scheme (needs Payroll access): try a results bonus for the production team on a past year to set next year’s targets. A scenario has the period (quarter or month), the sales counted (Orpiszew, or with Trade), the threshold, the pool as % of sales above it, a gross-margin gate (full / reduced / nothing), the cap per person as % of their gross pay, the employer on-cost and the people in the programme (from the payroll lists).',
+    'Everyone gets the same % of their own gross pay: pool ÷ the members’ gross, up to the cap; a pool over the cap is shown as not allocated. Per period and per person, with the cost including on-cost. Scenarios can be saved and compared side by side on the chosen year.',
+  ] },
   { version: '1.115.1', date: '2026-12-15', changes: [
     'Fix: the signed-in person’s name at the top right (next to Sign out) was blank after reloading the page; it now always shows (the role on hover). Home says hello by first name after a reload too. FitAWindow 0.84.0 shows the name in its top bar as well.',
   ] },
