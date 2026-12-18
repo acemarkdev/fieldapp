@@ -112,7 +112,7 @@ const normTitle = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 // Pull the team assignment and planned install date FROM Monday for one job (Monday is master for
 // scheduling). Used by the Sync tab button and by the automatic morning pull.
 interface SchedulePull { ok: true; total: number; assigned: number; cleared: number; datesSet: number; datesCleared: number; dateColumn: string | null; unchanged: number; unmatched: string[] }
-async function pullScheduleForJob(job: { id: string; monday_board_id: string }, tenantId: string): Promise<SchedulePull | { ok: false; error: string }> {
+async function pullScheduleForJob(job: { id: string; monday_board_id: string }, tenantId: string, onlyIds?: Set<string>): Promise<SchedulePull | { ok: false; error: string }> {
   const mon = new Monday();
   const cols = await mon.getColumns(job.monday_board_id);
   const fittersCol = cols.find((col) => normTitle(col.title) === 'fitters');
@@ -131,7 +131,7 @@ async function pullScheduleForJob(job: { id: string; monday_board_id: string }, 
     for (const r of drows) dateByMondayId.set(r.id, parseMondayDate(r.text));
   }
 
-  const items = await listSurveyItems(job.id);
+  const items = (await listSurveyItems(job.id)).filter((it) => !onlyIds || onlyIds.has(it.id));   // Items ▸ Sync selected: only those
   let assigned = 0, cleared = 0, datesSet = 0, datesCleared = 0, unchanged = 0; const unmatched = new Set<string>();
   for (const it of items) {
     if (!it.monday_item_id) { unchanged++; continue; }
@@ -3677,8 +3677,21 @@ const server = createServer(async (req, res) => {
           try { const r = await promoteItem(id); r.action === 'created' ? created++ : updated++; }
           catch (err: any) { failed++; if (errors.length < 3) errors.push(err?.message ?? String(err)); }
         }
+        // Then read the schedule back FROM Monday for the same items (Monday is master for the planned install date
+        // and the team), as the morning pull does — so a date changed on Monday shows here at once.
+        let datesSet = 0, datesCleared = 0; const byJob = new Map<string, Set<string>>();
+        for (const id of allowed) { try { const it: any = await getSurveyItem(id); if (it?.job_id) (byJob.get(it.job_id) ?? byJob.set(it.job_id, new Set()).get(it.job_id)!).add(id); } catch { /* skip */ } }
+        for (const [jobId, ids] of byJob) {
+          try {
+            const { data: job } = await db().from('jobs').select('id,monday_board_id,tenant_id').eq('id', jobId).maybeSingle();
+            if (!job?.monday_board_id || job.tenant_id !== ctx.tenant_id) continue;
+            const r = await pullScheduleForJob(job as any, ctx.tenant_id, ids);
+            if ('error' in r) { if (errors.length < 3) errors.push(r.error); continue; }
+            datesSet += r.datesSet; datesCleared += r.datesCleared;
+          } catch (err: any) { if (errors.length < 3) errors.push('Reading the schedule from Monday: ' + (err?.message ?? String(err))); }
+        }
         audit(ctx, 'item.sync', 'item', null, `Synced ${created + updated} item(s) to Monday${failed ? ' (' + failed + ' failed)' : ''}`);
-        send(res, 200, { ok: true, total: allowed.length, created, updated, failed, errors }); return;
+        send(res, 200, { ok: true, total: allowed.length, created, updated, failed, errors, datesSet, datesCleared }); return;
       }
       send(res, 400, { error: 'Unknown bulk action.' }); return;
     }
@@ -9244,7 +9257,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     var ids=selectedIds();if(!ids.length)return;
     tShow('Syncing '+ids.length+' item(s)…');
     try{var d=await (await api('/api/items/bulk',{method:'POST',body:JSON.stringify({ids:ids,action:'sync'})})).json();
-      if(d.ok)tShow(d.created+' created, '+d.updated+' updated'+(d.failed?', '+d.failed+' failed':''));else tShow(d.error||'Bulk sync failed');
+      if(d.ok)tShow(d.created+' created, '+d.updated+' updated'+(d.datesSet||d.datesCleared?' · '+((d.datesSet||0)+(d.datesCleared||0))+' planned date(s) from Monday':'')+(d.failed?', '+d.failed+' failed':''));else tShow(d.error||'Bulk sync failed');
     }catch(e){tShow('Bulk sync failed');}
     loadItems();
   }
